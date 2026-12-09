@@ -78,6 +78,19 @@
       return () => { off = true; };
     }, [st.snap]);
 
+    const topRef = React.useRef(null), tabsRef = React.useRef(null);
+    React.useLayoutEffect(() => {
+      const set = () => {
+        const r = document.documentElement.style;
+        if (topRef.current) r.setProperty('--topbar-h', topRef.current.offsetHeight + 'px');
+        if (tabsRef.current) r.setProperty('--tabs-h', tabsRef.current.offsetHeight + 'px');
+      };
+      set();
+      if (typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver(set);
+      [topRef.current, tabsRef.current].forEach(el => el && ro.observe(el));
+      return () => ro.disconnect();
+    }, []);
     React.useEffect(() => { document.documentElement.dataset.theme = theme; LS.set('theme', theme); }, [theme]);
     React.useEffect(() => { writeHash(st); LS.set('tab', st.tab); }, [st]);
     React.useEffect(() => { S.tipHide(); }, [st.tab]);   // sekme değişince açık kalan balonu kapat
@@ -108,7 +121,6 @@
     }, [st.grp, st.cat, st.model, st.mp, st.size]);
     const hasFilter = st.grp.length || st.cat.length || st.model.length || st.mp || st.size;
     const tabDef = TAB_DEFS.find(t => t.id === st.tab);
-    const P = S.periods(mode);
     const openDomain = x => setModal(x);
     const share = () => {
       const done = () => { setCopied(true); setTimeout(() => setCopied(false), 1800); };
@@ -138,9 +150,9 @@
     const upd = META.updatedAt.split('-').reverse().join('.');
 
     return h('div', { className: 'app' },
-      h('div', { className: 'topbar' },
+      h('div', { className: 'topbar', ref: topRef },
         h('div', { className: 'logo' },
-          h('img', { src: 'assets/brand-logo.svg', alt: B.name, style: { height: 28, marginRight: 14, filter: 'brightness(0) invert(1)', flexShrink: 0 } }),
+          h('img', { src: 'assets/brand-logo.svg', alt: B.name, style: { height: 22, marginRight: 12, filter: 'brightness(0) invert(1)', flexShrink: 0 } }),
           h('div', { className: 'title-block' }, B.subtitle && h('div', { className: 'subtitle' }, B.subtitle), h('div', { className: 'title' }, B.title))),
         h('div', { className: 'spacer' }),
         h('div', { className: 'inbound-brand' },
@@ -149,39 +161,31 @@
             h('button', { className: 'ctrl inbound-ctrl' + (copied ? ' active' : ''), onClick: share, title: 'Bu görünümün bağlantısını kopyala' }, copied ? 'Kopyalandı' : 'Paylaş'),
             h('button', { className: 'ctrl inbound-ctrl', onClick: () => setTheme(theme === 'dark' ? 'light' : 'dark'), title: 'Açık / koyu tema' }, theme === 'dark' ? '☀ Açık' : '☾ Koyu')),
           AGENCY.show && h('div', { className: 'inbound-logo-wrap' },
-            h('img', { src: 'assets/agency-logo.png', alt: AGENCY.label || '', style: { height: 20, display: 'block' } }),
+            h('img', { src: 'assets/agency-logo.png', alt: AGENCY.label || '', style: { height: 16, display: 'block' } }),
             AGENCY.name && h('div', { className: 'sw-agency' }, AGENCY.name)))
       ),
-      h('div', { className: 'tabs' }, TAB_DEFS.map(t => h('button', { key: t.id, className: 'tab' + (st.tab === t.id ? ' active' : ''), onClick: () => setTab(t.id) },
-        t.label, t.id === 'trafik' && h('span', { className: 'badge' }, rows.length)))),
+      h('div', { className: 'tabs-row', ref: tabsRef },
+        h('div', { className: 'tabs' }, TAB_DEFS.map(t => h('button', { key: t.id, className: 'tab' + (st.tab === t.id ? ' active' : ''), onClick: () => setTab(t.id) },
+          t.label, t.id === 'trafik' && h('span', { className: 'badge' }, rows.length)))),
+        h('div', { className: 'tabs-right' }, tabDef.per
+          ? h(S.PeriodPicker, { key: 'per', label: 'Dönem', mode, value: per, months: META.months, quarters: META.quarters,
+              onPick: v => up(mode === 'm' ? { perM: v } : { perQ: v }), onMode: m => up({ mode: m }),
+              note: mode === 'm' ? 'Değişim: önceki aya göre. YoY: geçen yılın aynı ayına göre. Soluk aylar için veri bulunmuyor.' : 'Değişim: önceki 3 aylık döneme göre. YoY: geçen yılın aynı dönemine göre. Soluk dönemler için veri bulunmuyor.' })
+          : h(S.PeriodPicker, { key: 'snap', label: 'Ay', mode: 'm', value: st.snap, months: META.snapMonths, busy: snapBusy, onPick: v => up({ snap: v }),
+              note: META.snapMonths.length > 1 ? 'Bu sekmedeki metrikler seçilen aya aittir; değişimler bir önceki aya göre gösterilir.'
+                : 'Bu sekmedeki metrikler aylık olarak kaydedilir. Şu an ' + META.monthLabels[LAST_SNAP] + ' ayı bulunuyor; her aylık güncellemede yeni ay seçilebilir hale gelir.' }))
+      ),
 
-      !tabDef.noFilter && h('div', { className: 'global-filter-wrap' + (scrolled ? ' scrolled' : '') },
+      h('div', { className: 'global-filter-wrap' + (scrolled ? ' scrolled' : '') },
         h('div', { className: 'filter-panel' },
-          h('div', { className: 'filter-panel-label' }, h('strong', null, 'Filtreler'), ' ', h('span', { className: 'txt-3' }, rows.length + ' / ' + D.domains.length + ' site')),
+          h('div', { className: 'filter-panel-label' }, h('strong', null, 'Filtreler'), ' ', h('span', { className: 'txt-3', title: 'Filtrelerle seçili site sayısı / takip listesindeki toplam site sayısı' }, rows.length + ' / ' + D.domains.length + ' site')),
           h(MultiSelect, { label: 'Grup', options: GROUPS, selected: st.grp, onChange: v => up({ grp: v }), width: 200 }),
           h(MultiSelect, { label: 'Kategori', options: CATS, selected: st.cat, onChange: v => up({ cat: v }), width: 190 }),
           h(MultiSelect, { label: 'İş modeli', options: MODELS, selected: st.model, onChange: v => up({ model: v }), width: 170 }),
           h(S.SearchSelect, { value: st.mp, onChange: v => up({ mp: v }), label: 'Pazaryeri', width: 180, options: [{ value: '', label: 'Pazaryeri: tümü' }, { value: 'evet', label: 'Yalnızca pazaryeri' }, { value: 'hayir', label: 'Pazaryeri dışı' }] }),
           h(S.SearchSelect, { value: st.size, onChange: v => up({ size: v }), label: 'Trafik büyüklüğü', options: SIZES, width: 190 }),
-          hasFilter ? h('button', { className: 'chip-btn', onClick: () => up({ grp: [], cat: [], model: [], mp: '', size: '' }) }, '× Temizle') : null
-        ),
-        h('div', { className: 'filter-panel filter-panel-secondary' },
-          tabDef.per ? [
-            h('div', { key: 'l', className: 'filter-panel-label' }, h('strong', null, 'Dönem')),
-            h('div', { key: 's', className: 'segmented' },
-              h('button', { className: mode === 'm' ? 'active' : '', onClick: () => up({ mode: 'm' }) }, 'Aylık'),
-              h('button', { className: mode === 'q' ? 'active' : '', onClick: () => up({ mode: 'q' }) }, '3 Aylık')),
-            h(S.SearchSelect, { key: 'p', width: 210, placeholder: 'Dönem ara', unit: 'dönem', value: per, onChange: v => up(mode === 'm' ? { perM: v } : { perQ: v }), label: 'Dönem seçimi', options: P.map(p => ({ value: p.k, label: p.label })).reverse() }),
-            h('span', { key: 'n', className: 'txt-3 sw-pernote' }, mode === 'm' ? 'Değişim: önceki aya göre / YoY: geçen yılın aynı ayına göre' : 'Değişim: önceki 3 aylık döneme göre / YoY: geçen yılın aynı dönemine göre')
-          ] : [
-            h('div', { key: 'l', className: 'filter-panel-label' }, h('strong', null, 'Ay')),
-            h(S.SearchSelect, { key: 's', width: 190, placeholder: 'Ay ara', unit: 'ay', label: 'Ay seçimi', value: st.snap, onChange: v => up({ snap: v }),
-              options: META.snapMonths.map(m => ({ value: m, label: META.monthLabels[m] || m })).reverse() }),
-            h('span', { key: 'n', className: 'txt-3 sw-pernote' }, snapBusy ? 'Yükleniyor...' :
-              (META.snapMonths.length > 1 ? 'Bu sekmedeki metrikler seçilen aya aittir; değişimler bir önceki aya göre gösterilir.'
-                : 'Bu sekmedeki metrikler aylık olarak kaydedilir. Şu an ' + META.monthLabels[LAST_SNAP] + ' ayı bulunuyor; her aylık güncellemede yeni ay listeye eklenir.'))
-          ],
-          chips.length > 0 && h('div', { className: 'filter-chips', style: { marginLeft: 'auto' } }, chips.map(c => h('button', { key: c.l, className: 'filter-chip', onClick: c.rm, title: 'Filtreyi kaldır' }, c.l, h('span', { className: 'x' }, ' ×'))))
+          hasFilter ? h('button', { className: 'chip-btn', onClick: () => up({ grp: [], cat: [], model: [], mp: '', size: '' }) }, '× Temizle') : null,
+          chips.length > 0 && h('div', { className: 'filter-chips' }, chips.map(c => h('button', { key: c.l, className: 'filter-chip', onClick: c.rm, title: 'Filtreyi kaldır' }, c.l, h('span', { className: 'x' }, ' ×'))))
         )
       ),
       h('div', { className: 'content tab-content-anim', key: st.tab + '|' + META.snapMonth + '|' + snapV }, body),
