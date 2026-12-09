@@ -30,7 +30,8 @@
     { value: '0-100000', label: '100K altı ziyaret' },
   ];
   const lastQ = (META.quarters.filter(q => q.kind !== 'roll').pop() || META.quarters[META.quarters.length - 1]).k;   // varsayılan: tamamlanan son hizalı pencere
-  const DEF = { tab: 'ozet', mode: 'm', perM: META.latestMonth, perQ: lastQ, grp: [], cat: [], model: [], mp: '', size: '' };
+  const LAST_SNAP = META.snapMonths[META.snapMonths.length - 1];
+  const DEF = { tab: 'ozet', mode: 'm', perM: META.latestMonth, perQ: lastQ, snap: LAST_SNAP, grp: [], cat: [], model: [], mp: '', size: '' };
 
   function readHash() {
     try {
@@ -57,6 +58,7 @@
       if (!META.months.includes(s.perM)) s.perM = DEF.perM;
       if (!META.quarters.some(q => q.k === s.perQ)) s.perQ = DEF.perQ;
       if (!TAB_DEFS.some(t => t.id === s.tab)) s.tab = 'ozet';
+      if (!META.snapMonths.includes(s.snap)) s.snap = DEF.snap;
       return s;
     });
     const up = patch => setSt(p => Object.assign({}, p, patch));
@@ -66,6 +68,15 @@
     const [focus, setFocus] = React.useState(OWN);
     const [copied, setCopied] = React.useState(false);
     const [scrolled, setScrolled] = React.useState(false);
+    const [snapV, setSnapV] = React.useState(0);          // görünüm ayı değişince yeniden çizim
+    const [snapBusy, setSnapBusy] = React.useState(false);
+    React.useEffect(() => {
+      if (META.snapMonth === st.snap) return;
+      let off = false; setSnapBusy(true);
+      S.loadSnap(st.snap).then(() => { if (off) return; S.applySnap(st.snap); setSnapBusy(false); setSnapV(v => v + 1); },
+        () => { if (off) return; setSnapBusy(false); setSt(p => Object.assign({}, p, { snap: META.snapMonth })); });
+      return () => { off = true; };
+    }, [st.snap]);
 
     React.useEffect(() => { document.documentElement.dataset.theme = theme; LS.set('theme', theme); }, [theme]);
     React.useEffect(() => { writeHash(st); LS.set('tab', st.tab); }, [st]);
@@ -162,16 +173,25 @@
               h('button', { className: mode === 'q' ? 'active' : '', onClick: () => up({ mode: 'q' }) }, '3 Aylık')),
             h(S.SearchSelect, { key: 'p', width: 210, placeholder: 'Dönem ara', unit: 'dönem', value: per, onChange: v => up(mode === 'm' ? { perM: v } : { perQ: v }), label: 'Dönem seçimi', options: P.map(p => ({ value: p.k, label: p.label })).reverse() }),
             h('span', { key: 'n', className: 'txt-3 sw-pernote' }, mode === 'm' ? 'Değişim: önceki aya göre / YoY: geçen yılın aynı ayına göre' : 'Değişim: önceki 3 aylık döneme göre / YoY: geçen yılın aynı dönemine göre')
-          ] : h('span', { className: 'txt-3 sw-pernote' }, 'Bu sekmedeki metrikler ' + META.monthLabels[META.snapMonth] + ' görünümüne aittir; ziyaret değerleri ' + META.monthLabels[META.latestMonth] + ' ayını gösterir.'),
+          ] : [
+            h('div', { key: 'l', className: 'filter-panel-label' }, h('strong', null, 'Ay')),
+            h(S.SearchSelect, { key: 's', width: 190, placeholder: 'Ay ara', unit: 'ay', label: 'Ay seçimi', value: st.snap, onChange: v => up({ snap: v }),
+              options: META.snapMonths.map(m => ({ value: m, label: META.monthLabels[m] || m })).reverse() }),
+            h('span', { key: 'n', className: 'txt-3 sw-pernote' }, snapBusy ? 'Yükleniyor...' :
+              (META.snapMonths.length > 1 ? 'Bu sekmedeki metrikler seçilen aya aittir; değişimler bir önceki aya göre gösterilir.'
+                : 'Bu sekmedeki metrikler aylık olarak kaydedilir. Şu an ' + META.monthLabels[LAST_SNAP] + ' ayı bulunuyor; her aylık güncellemede yeni ay listeye eklenir.'))
+          ],
           chips.length > 0 && h('div', { className: 'filter-chips', style: { marginLeft: 'auto' } }, chips.map(c => h('button', { key: c.l, className: 'filter-chip', onClick: c.rm, title: 'Filtreyi kaldır' }, c.l, h('span', { className: 'x' }, ' ×'))))
         )
       ),
-      h('div', { className: 'content tab-content-anim', key: st.tab }, body),
+      h('div', { className: 'content tab-content-anim', key: st.tab + '|' + META.snapMonth + '|' + snapV }, body),
       h('div', { className: 'sw-footer' }, 'Kaynak: Similarweb | Veri: ' + META.monthLabels[META.latestMonth] + ' | Son güncelleme: ' + upd),
       h('div', { className: 'page-footer' },
         h('button', { className: 'scroll-top-btn', onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }), title: 'Sayfa başına dön' }, '↑')),
       modal && h(T.DomainModal, { key: modal.d, x: modal, mode, per, onClose: () => setModal(null), onCompareTab: x => { setSel([OWN, x.d]); setModal(null); setTab('karsilastirma'); } })
     );
   }
-  ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+  // Açılış: son ayın görünümü yüklendikten sonra çizilir (dosya gelmezse dashboard görünümsüz açılır)
+  const start = () => ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+  S.loadSnap(LAST_SNAP).then(() => { S.applySnap(LAST_SNAP); start(); }, () => { META.snapMonth = LAST_SNAP; start(); });
 })();

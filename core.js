@@ -60,6 +60,29 @@ window.SW = (function(){
   const ch = (x, key) => { const s = snap(x); return s && s.ch && s.ch[key] != null ? s.ch[key] : null; };
   const social = x => { const a = ch(x, 'socialOrg'), b = ch(x, 'socialPaid'); return a == null && b == null ? null : (a || 0) + (b || 0); };
 
+  // ---------- aylık görünümler (kanal, etkileşim, AI, kitle, keyword): ay başına ayrı dosya, istenince yüklenir ----------
+  window.SNAPS = window.SNAPS || {};
+  const snapLoads = {};
+  function loadOne(ym) {
+    if (window.SNAPS[ym]) return Promise.resolve();
+    if (!snapLoads[ym]) snapLoads[ym] = new Promise((res, rej) => {
+      const el = document.createElement('script');
+      el.src = 'data/snap/' + ym + '.js?v=' + encodeURIComponent(META.updatedAt);
+      el.onload = () => window.SNAPS[ym] ? res() : rej(new Error('görünüm boş: ' + ym));
+      el.onerror = () => { delete snapLoads[ym]; rej(new Error('görünüm yüklenemedi: ' + ym)); };
+      document.head.appendChild(el);
+    });
+    return snapLoads[ym];
+  }
+  const prevSnapOf = ym => META.snapMonths.includes(ymAdd(ym, -1)) ? ymAdd(ym, -1) : null;
+  // seçilen ay + (varsa) bir önceki ay birlikte yüklenir; önceki ay değişim rozetleri için kullanılır
+  function loadSnap(ym) { const p = prevSnapOf(ym); return Promise.all([loadOne(ym), p ? loadOne(p).catch(() => {}) : null]); }
+  function applySnap(ym) {
+    const cur = window.SNAPS[ym] || {}, p = prevSnapOf(ym), pv = (p && window.SNAPS[p]) || null;
+    D.domains.forEach(x => { const sn = cur[x.d] || null; x.s = sn; x.tr = sn ? sn.tr : null; x.sp = pv ? (pv[x.d] || null) : null; });
+    META.snapMonth = ym; META.prevSnapMonth = pv ? p : null;
+  }
+
   // ---------- biçimlendirme ----------
   const pct = (v, d = 1) => v == null || isNaN(v) ? '-' : '%' + (v * 100).toFixed(d);
   const fRank = v => v == null ? '-' : '#' + Number(v).toLocaleString('tr-TR');
@@ -255,6 +278,6 @@ window.SW = (function(){
     h, D, META, OWN, own, byD, ymAdd, periods, pLabel, cell, V, RK, FLAG, prevK, yoyK, chg, rankChg, snap, ch, social,
     pct, fRank, fDur, median, cls, fmtNum, fmtFull, fmtPct, PAL, CHANNELS, AI_NAMES, AI_COLORS,
     tipShow, tipMove, tipHide, tipProps,
-    Delta, RankDelta, DomainName, useSort, Th, Insight, G, Rd, B, Sgn, Source, StackedBars, Legend, Bar, Select, SearchSelect, exportCSV, nearest,
+    Delta, RankDelta, DomainName, useSort, Th, Insight, G, Rd, B, Sgn, Source, StackedBars, Legend, Bar, Select, SearchSelect, exportCSV, nearest, loadSnap, applySnap,
   };
 })();

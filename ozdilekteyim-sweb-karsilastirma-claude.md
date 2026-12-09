@@ -39,3 +39,11 @@
 **Talep (devam):** Yöntem sekmesi kaldırılsın; site detay penceresine Özdilekteyim ile karşılaştırma butonu eklensin.
 - Yöntem sekmesi ve `YontemTab` kodu kaldırıldı (8 sekme kaldı). Veri varsayımları artık yalnızca bu günlükte ve README'de; Trafik tablosundaki "~" / "*" dipnotu duruyor.
 - Site detay penceresi: "Özdilekteyim ile karşılaştır" butonu. Pencere içinde iki sitenin ziyaret grafiği (Mutlak / Endeks), metrik tablosu (site / Özdilekteyim / Fark: ziyarette kat, oranlarda yüzde puan, sıralamada sıra farkı) ve kanal dağılımı çubukları gösteriliyor. "Karşılaştırma sekmesinde aç" butonu iki siteyi Karşılaştırma sekmesine taşıyor. Özdilekteyim'in kendi detayında buton görünmez.
+
+**Talep (devam):** Kanal / etkileşim / AI / kitle / keyword sekmelerindeki "Kas 2026 görünümü" notu yerine ay seçici olsun; ileriki aylarda seçim yapılabilsin.
+- Neden tek ay: bu metrikler kaynakta yalnızca son ayın görünümü olarak geliyor, Excel geçmişinde de yok. İlk çekim Kas 2026 olduğu için şu an tek ay var; her aylık güncellemede bir ay eklenecek.
+- `build_data.py`: aylık görünümler `dashboard.js` içinden çıkarıldı, ay başına `data/snap/YYYY-AA.js` (`window.SNAPS`) olarak yazılıyor. `dashboard.js` 455 KB -> 76 KB; her ay ~380 KB ayrı dosya, yalnızca seçilen ay (ve değişim için bir önceki ay) yükleniyor.
+- `core.js`: `loadSnap` / `applySnap`. `app.js`: bu beş sekmede Dönem satırının yerinde aranabilir "Ay" seçici; seçim paylaşım bağlantısında taşınıyor (`snap`), listede olmayan ay gelirse son aya düşülüyor.
+- Seçilen ayla birlikte bu sekmelerdeki ziyaret sütunu da o ayın ziyaretini gösteriyor.
+- Önceki ayın görünümü varsa Trafik Kaynakları, Etkileşim ve AI Trafiği KPI kartlarında "önceki aya göre" değişim rozeti çıkıyor (pay ve oranlarda puan, AI ziyaretinde yüzde).
+- Deneme: Kas verisinden türetilen geçici bir Eki 2026 dosyasıyla iki ay arası geçiş, rozetler ve paylaşım bağlantısı denendi; deneme dosyası silindi, veri yeniden üretildi.

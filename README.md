@@ -12,6 +12,7 @@
 | `data/raw/YYYY-MM.json` | O ayın anlık görünümü: etkileşim, kanal payları, AI, kitle, keyword, benzer siteler |
 | `data/seed/excel-history.json` | "Rakip Analizi.xlsx" dosyasından normalize edilen geçmiş (tek seferlik tohum) |
 | `data/dashboard.js` | Dashboard'un okuduğu derlenmiş veri (`window.DATA`); betikle üretilir, elle düzenlenmez |
+| `data/snap/YYYY-AA.js` | Ay başına kanal, etkileşim, AI, kitle ve keyword görünümü (`window.SNAPS`); dashboard'daki ay seçici seçilen ayın dosyasını yükler. Betikle üretilir |
 | `scripts/` | `fetch_apify.py` (çekim), `ingest.py` (depoya işleme), `build_data.py` (derleme), `update.py` (üçünü sırayla çalıştırır), `seed_excel.py` (tek seferlik) |
 | `.github/workflows/monthly.yml` | Aylık otomatik güncelleme (her ayın 12'si) + elle tetikleme |
 
@@ -19,7 +20,7 @@
 
 1. GitHub Actions her ayın 12'sinde `scripts/update.py` betiğini çalıştırır.
 2. Betik `data/domains.csv` içindeki siteler için Similarweb verisini Apify üzerinden çeker (`memo23/similarweb-scraper`, site başına yaklaşık 0.005 USD).
-3. Son 3 ayın ziyaret ve sıralama değerleri `data/history.json` içinde güncellenir, yeni ayın görünümü `data/raw/` altına eklenir, `data/dashboard.js` yeniden üretilir.
+3. Son 3 ayın ziyaret ve sıralama değerleri `data/history.json` içinde güncellenir, yeni ayın görünümü `data/raw/` altına eklenir, `data/dashboard.js` ve `data/snap/` yeniden üretilir. Kanal, etkileşim, AI, kitle ve keyword metrikleri geçmişe dönük alınamadığı için bu sekmelerdeki ay listesi her güncellemede bir ay uzar.
 4. Değişiklik commit edilir; Vercel yeni commit ile otomatik yayına alır.
 
 Similarweb yalnızca son 3 ayı döndürdüğü için işin her ay çalışması gerekir; 3 aydan uzun bir kesintide aradaki aylar depoda eksik kalır.
