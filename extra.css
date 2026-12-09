@@ -126,3 +126,10 @@ a.u:hover { border-bottom-color: var(--accent); }
 [data-theme="dark"] .insight-strip.sw-insight strong { color: var(--ink); }
 [data-theme="dark"] .insight-strip.sw-insight strong.c-pos { color: #66BB6A; }
 [data-theme="dark"] .insight-strip.sw-insight strong.c-neg { color: #EF5350; }
+
+/* Değer sütunları (başlık + hücre) ortalanır; yalnızca ilk etiket sütunu (site / keyword / metrik) solda kalır */
+.tbl th, .tbl td, .tbl th.num, .tbl td.num { text-align: center; }
+.tbl td.num .rk { text-align: center; }
+.tbl th:first-child, .tbl td:first-child { text-align: left; }
+.tbl-traffic th:first-child, .tbl-traffic td:first-child { text-align: center; }
+.tbl-traffic th:nth-child(2), .tbl-traffic td:nth-child(2) { text-align: left; }

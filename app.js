@@ -70,6 +70,7 @@
 
     React.useEffect(() => { document.documentElement.dataset.theme = theme; LS.set('theme', theme); }, [theme]);
     React.useEffect(() => { writeHash(st); LS.set('tab', st.tab); }, [st]);
+    React.useEffect(() => { S.tipHide(); }, [st.tab]);   // sekme değişince açık kalan balonu kapat
     React.useEffect(() => {
       const f = () => { const hs = readHash(); if (hs.tab) setSt(p => Object.assign({}, DEF, { tab: p.tab }, hs)); };
       window.addEventListener('hashchange', f);

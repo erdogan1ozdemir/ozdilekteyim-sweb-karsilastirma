@@ -25,3 +25,8 @@
 - Excel'de kategorisi olmayan 11 domain ile yeni eklenen 17 domainin kategori / iş modeli etiketleri tarafımdan atandı (`seed_excel.py` içinde `EK_KATEGORI`); ekipçe gözden geçirilmeli.
 - Referral kaynak alan adları Similarweb'de büyük oranda kilitli geliyor; "top referral" listesi sınırlı.
 - Similarweb yalnızca son 3 ayı döndürür; aylık iş 3 aydan uzun aksarsa aradaki aylar eksik kalır.
+
+**Talep (devam):** Tablolardaki değerler sütun başlığının altında ortalansın (tüm tablolar).
+- `extra.css`: tüm tablolarda başlık + hücre ortalandı; yalnızca ilk etiket sütunu (site / keyword / metrik) solda. Trafik tablosunda "#" ortada, "Site" solda.
+- `index.html`: CSS/JS dosyalarına `?v=` sürüm eki eklendi (tarayıcı önbelleği eski stili gösteriyordu); dosya değişince sürüm artırılmalı.
+- Sekme değişince açık kalan hover balonu kapatılıyor.
