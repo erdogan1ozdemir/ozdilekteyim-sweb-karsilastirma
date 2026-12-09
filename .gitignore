@@ -6,3 +6,4 @@
 .claude/
 __pycache__/
 data/raw/_latest_full.json
+.vercel
