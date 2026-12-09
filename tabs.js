@@ -445,10 +445,10 @@ window.TABS = (function(){
     const dom = w => { const a = [...(w.s.age || [])].sort((p, q) => q.s - p.s)[0]; return a ? a.a : null; };
     const sort = useSort('v');
     const getters = { d: w => w.d, v: w => V(w, 'm', META.latestMonth), f: w => w.s.gender.f, m: w => w.s.gender.m, age: w => dom(w), tr: w => w.tr };
-    const opts = D.domains.filter(w => w.s && w.s.gender).map(w => ({ value: w.d, label: w.d }));
+    const opts = D.domains.filter(w => w.s && w.s.gender).map(w => ({ value: w.d, label: w.d, hint: fmtNum(V(w, 'm', META.latestMonth)) }));
     return h('div', null,
       h('div', { className: 'card', style: { marginBottom: 16 } }, h('div', { className: 'sw-toolbar' },
-        h('strong', null, 'İncelenen site'), h(Select, { value: x.d, onChange: setFocus, options: opts, label: 'Site seçimi', style: { minWidth: 220 } }),
+        h('strong', null, 'İncelenen site'), h(S.SearchSelect, { value: x.d, onChange: setFocus, options: opts, label: 'Site seçimi', placeholder: 'Site ara', unit: 'site' }),
         h('span', { className: 'txt-3', style: { fontSize: 12 } }, 'Karşılaştırma: seçili setin medyanı (' + ws.length + ' site) / ' + SNAP_L))),
       h('div', { className: 'grid grid-3', style: { marginBottom: 18 } },
         card('Cinsiyet dağılımı', x.d,
@@ -495,7 +495,7 @@ window.TABS = (function(){
   // =============== 8. KEYWORD & BENZER SİTELER ===============
   function KesifTab({ rows, openDomain, focus, setFocus }) {
     const x = byD.get(focus) || S.own, sx = x.s || {};
-    const opts = D.domains.filter(w => w.s).map(w => ({ value: w.d, label: w.d }));
+    const opts = D.domains.filter(w => w.s).map(w => ({ value: w.d, label: w.d, hint: fmtNum(V(w, 'm', META.latestMonth)) }));
     const cand = React.useMemo(() => {
       const m = new Map();
       rows.forEach(w => (w.s && w.s.sim || []).forEach(s => {
@@ -509,7 +509,7 @@ window.TABS = (function(){
     const smax = Math.max(...(sx.soc || []).map(s => s.s), 0.01);
     return h('div', null,
       h('div', { className: 'card', style: { marginBottom: 16 } }, h('div', { className: 'sw-toolbar' },
-        h('strong', null, 'İncelenen site'), h(Select, { value: x.d, onChange: setFocus, options: opts, label: 'Site seçimi', style: { minWidth: 220 } }),
+        h('strong', null, 'İncelenen site'), h(S.SearchSelect, { value: x.d, onChange: setFocus, options: opts, label: 'Site seçimi', placeholder: 'Site ara', unit: 'site' }),
         h('span', { className: 'txt-3', style: { fontSize: 12 } }, SNAP_L + ' görünümü'))),
       h('div', { className: 'grid grid-2', style: { marginBottom: 18 } },
         h('div', { className: 'card flush' },

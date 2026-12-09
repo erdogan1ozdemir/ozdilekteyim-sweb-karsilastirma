@@ -149,11 +149,11 @@
       !tabDef.noFilter && h('div', { className: 'global-filter-wrap' + (scrolled ? ' scrolled' : '') },
         h('div', { className: 'filter-panel' },
           h('div', { className: 'filter-panel-label' }, h('strong', null, 'Filtreler'), ' ', h('span', { className: 'txt-3' }, rows.length + ' / ' + D.domains.length + ' site')),
-          h(MultiSelect, { label: 'Grup', options: GROUPS, selected: st.grp, onChange: v => up({ grp: v }), width: 200, searchable: false }),
+          h(MultiSelect, { label: 'Grup', options: GROUPS, selected: st.grp, onChange: v => up({ grp: v }), width: 200 }),
           h(MultiSelect, { label: 'Kategori', options: CATS, selected: st.cat, onChange: v => up({ cat: v }), width: 190 }),
-          h(MultiSelect, { label: 'İş modeli', options: MODELS, selected: st.model, onChange: v => up({ model: v }), width: 170, searchable: false }),
-          h(S.Select, { value: st.mp, onChange: v => up({ mp: v }), label: 'Pazaryeri', options: [{ value: '', label: 'Pazaryeri: tümü' }, { value: 'evet', label: 'Yalnızca pazaryeri' }, { value: 'hayir', label: 'Pazaryeri dışı' }] }),
-          h(S.Select, { value: st.size, onChange: v => up({ size: v }), label: 'Trafik büyüklüğü', options: SIZES }),
+          h(MultiSelect, { label: 'İş modeli', options: MODELS, selected: st.model, onChange: v => up({ model: v }), width: 170 }),
+          h(S.SearchSelect, { value: st.mp, onChange: v => up({ mp: v }), label: 'Pazaryeri', width: 180, options: [{ value: '', label: 'Pazaryeri: tümü' }, { value: 'evet', label: 'Yalnızca pazaryeri' }, { value: 'hayir', label: 'Pazaryeri dışı' }] }),
+          h(S.SearchSelect, { value: st.size, onChange: v => up({ size: v }), label: 'Trafik büyüklüğü', options: SIZES, width: 190 }),
           hasFilter ? h('button', { className: 'chip-btn', onClick: () => up({ grp: [], cat: [], model: [], mp: '', size: '' }) }, '× Temizle') : null
         ),
         h('div', { className: 'filter-panel filter-panel-secondary' },
@@ -162,7 +162,7 @@
             h('div', { key: 's', className: 'segmented' },
               h('button', { className: mode === 'm' ? 'active' : '', onClick: () => up({ mode: 'm' }) }, 'Aylık'),
               h('button', { className: mode === 'q' ? 'active' : '', onClick: () => up({ mode: 'q' }) }, '3 Aylık')),
-            h(S.Select, { key: 'p', value: per, onChange: v => up(mode === 'm' ? { perM: v } : { perQ: v }), label: 'Dönem seçimi', options: P.map(p => ({ value: p.k, label: p.label })).reverse() }),
+            h(S.SearchSelect, { key: 'p', width: 210, placeholder: 'Dönem ara', unit: 'dönem', value: per, onChange: v => up(mode === 'm' ? { perM: v } : { perQ: v }), label: 'Dönem seçimi', options: P.map(p => ({ value: p.k, label: p.label })).reverse() }),
             h('span', { key: 'n', className: 'txt-3 sw-pernote' }, mode === 'm' ? 'Değişim: önceki aya göre / YoY: geçen yılın aynı ayına göre' : 'Değişim: önceki 3 aylık döneme göre / YoY: geçen yılın aynı dönemine göre')
           ] : h('span', { className: 'txt-3 sw-pernote' }, 'Bu sekmedeki metrikler ' + META.monthLabels[META.snapMonth] + ' görünümüne aittir; ziyaret değerleri ' + META.monthLabels[META.latestMonth] + ' ayını gösterir.'),
           chips.length > 0 && h('div', { className: 'filter-chips', style: { marginLeft: 'auto' } }, chips.map(c => h('button', { key: c.l, className: 'filter-chip', onClick: c.rm, title: 'Filtreyi kaldır' }, c.l, h('span', { className: 'x' }, ' ×'))))

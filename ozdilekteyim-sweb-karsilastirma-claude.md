@@ -30,3 +30,8 @@
 - `extra.css`: tüm tablolarda başlık + hücre ortalandı; yalnızca ilk etiket sütunu (site / keyword / metrik) solda. Trafik tablosunda "#" ortada, "Site" solda.
 - `index.html`: CSS/JS dosyalarına `?v=` sürüm eki eklendi (tarayıcı önbelleği eski stili gösteriyordu); dosya değişince sürüm artırılmalı.
 - Sekme değişince açık kalan hover balonu kapatılıyor.
+
+**Talep (devam):** Kitle sekmesindeki "İncelenen site" seçimi aranabilir olsun; benzer tüm seçim alanlarına da uygulansın.
+- `core.js`: `SearchSelect` bileşeni eklendi (yazarak süzme, ok tuşları + Enter, Esc / dışarı tıklama ile kapanma, Türkçe karakter duyarsız arama, seçenek yanında son ay ziyareti).
+- Kitle ve Keyword & Benzer Siteler sekmelerindeki site seçimi, üst filtrelerdeki Pazaryeri, trafik büyüklüğü ve Dönem seçimleri bu bileşene geçti; sayfada yerel `<select>` kalmadı. Grup ve İş modeli çoklu seçimlerinde arama açıldı (Kategori ve Karşılaştırma site seçimi zaten aranabilirdi).
+- Not: `index.html` bir ara betik hatasıyla boşaldı, git'ten geri alındı; sürüm eki `?v=5`.

@@ -133,3 +133,23 @@ a.u:hover { border-bottom-color: var(--accent); }
 .tbl th:first-child, .tbl td:first-child { text-align: left; }
 .tbl-traffic th:first-child, .tbl-traffic td:first-child { text-align: center; }
 .tbl-traffic th:nth-child(2), .tbl-traffic td:nth-child(2) { text-align: left; }
+
+/* aranabilir site seçici */
+.ss { position: relative; max-width: 100%; }
+.ss-trigger { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-card); color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; text-align: left; }
+.ss-trigger:hover, .ss.open .ss-trigger { border-color: var(--accent); }
+.ss-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ss-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-caret { color: var(--ink-3); font-size: 12px; flex-shrink: 0; }
+.ss-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: max(100%, 300px); max-width: calc(100vw - 48px); background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop); padding: 8px; }
+[data-theme="dark"] .ss-pop { background: #1F2826; border-color: #2A332F; }
+.ss-input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; outline: none; }
+.ss-input:focus { border-color: var(--accent); }
+.ss-count { font-size: 11.5px; color: var(--ink-3); padding: 6px 4px 4px; }
+.ss-list { max-height: 300px; overflow-y: auto; }
+.ss-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 6px; font-size: 13.5px; cursor: pointer; }
+.ss-opt.hi { background: var(--accent-wash); }
+[data-theme="dark"] .ss-opt.hi { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.ss-opt.sel { font-weight: 700; color: var(--accent-deep); }
+.ss-hint { font-size: 12px; color: var(--ink-3); font-family: 'Bricolage Grotesque'; flex-shrink: 0; }
+.ss-empty { padding: 12px 10px; font-size: 13px; color: var(--ink-3); }

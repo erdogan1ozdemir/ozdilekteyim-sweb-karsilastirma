@@ -203,12 +203,58 @@ window.SW = (function(){
     return [OWN, ...list.filter(x => x.d !== OWN && V(x, 'm', META.latestMonth) != null)
       .sort((a, b) => Math.abs(Math.log(V(a, 'm', META.latestMonth) / o)) - Math.abs(Math.log(V(b, 'm', META.latestMonth) / o))).slice(0, n).map(x => x.d)];
   }
+  // Aranabilir tekli seçim (site seçici): yazarak süz, ok tuşları + Enter ile seç, Esc ile kapat
+  function SearchSelect({ value, onChange, options, label, placeholder = 'Ara', unit = 'seçenek', width = 260 }) {
+    const [open, setOpen] = React.useState(false);
+    const [q, setQ] = React.useState('');
+    const [hi, setHi] = React.useState(0);
+    const wrap = React.useRef(null), inp = React.useRef(null), list = React.useRef(null);
+    const norm = t => String(t).toLocaleLowerCase('tr').replace(/ı/g, 'i');
+    const shown = React.useMemo(() => { const n = norm(q.trim()); return n ? options.filter(o => norm(o.label).includes(n)) : options; }, [q, options]);
+    const cur = options.find(o => o.value === value);
+    const close = () => { setOpen(false); setQ(''); };
+    const pick = o => { onChange(o.value); close(); };
+    React.useEffect(() => {
+      if (!open) return;
+      const f = e => { if (wrap.current && !wrap.current.contains(e.target)) close(); };
+      document.addEventListener('mousedown', f);
+      setHi(Math.max(0, options.findIndex(o => o.value === value)));
+      setTimeout(() => inp.current && inp.current.focus(), 0);
+      return () => document.removeEventListener('mousedown', f);
+    }, [open]);
+    React.useEffect(() => { if (q) setHi(0); }, [q]);
+    React.useEffect(() => {
+      const el = list.current && list.current.children[hi];
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    }, [hi, open]);
+    const onKey = e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setHi(i => Math.min(shown.length - 1, i + 1)); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(i => Math.max(0, i - 1)); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (shown[hi]) pick(shown[hi]); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    };
+    return h('div', { className: 'ss' + (open ? ' open' : ''), ref: wrap, style: { width } },
+      h('button', { type: 'button', className: 'ss-trigger', 'aria-haspopup': 'listbox', 'aria-expanded': open, 'aria-label': label, onClick: () => open ? close() : setOpen(true) },
+        h('span', { className: 'ss-val' }, cur ? cur.label : placeholder), h('span', { className: 'ss-caret' }, '▾')),
+      open && h('div', { className: 'ss-pop' },
+        h('input', { ref: inp, className: 'ss-input', type: 'search', placeholder, value: q, onChange: e => setQ(e.target.value), onKeyDown: onKey, 'aria-label': placeholder, autoComplete: 'off', spellCheck: false }),
+        options.length > 8 && h('div', { className: 'ss-count' }, shown.length + ' / ' + options.length + ' ' + unit),
+        h('div', { className: 'ss-list', role: 'listbox', ref: list },
+          shown.length ? shown.map((o, i) => h('div', {
+            key: o.value, role: 'option', 'aria-selected': o.value === value,
+            className: 'ss-opt' + (i === hi ? ' hi' : '') + (o.value === value ? ' sel' : ''),
+            onMouseEnter: () => setHi(i), onMouseDown: e => { e.preventDefault(); pick(o); },
+          }, h('span', null, o.label), o.hint && h('span', { className: 'ss-hint' }, o.hint)))
+            : h('div', { className: 'ss-empty' }, 'Eşleşen ' + unit + ' bulunmuyor'))
+      )
+    );
+  }
   function exportCSV(name, rows, headers) { window.U.downloadCSV(name, window.U.toCSV(rows, headers)); }
 
   return {
     h, D, META, OWN, own, byD, ymAdd, periods, pLabel, cell, V, RK, FLAG, prevK, yoyK, chg, rankChg, snap, ch, social,
     pct, fRank, fDur, median, cls, fmtNum, fmtFull, fmtPct, PAL, CHANNELS, AI_NAMES, AI_COLORS,
     tipShow, tipMove, tipHide, tipProps,
-    Delta, RankDelta, DomainName, useSort, Th, Insight, G, Rd, B, Sgn, Source, StackedBars, Legend, Bar, Select, exportCSV, nearest,
+    Delta, RankDelta, DomainName, useSort, Th, Insight, G, Rd, B, Sgn, Source, StackedBars, Legend, Bar, Select, SearchSelect, exportCSV, nearest,
   };
 })();
