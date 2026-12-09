@@ -17,7 +17,6 @@
     { id: 'ai', label: 'AI Trafiği' },
     { id: 'kitle', label: 'Kitle' },
     { id: 'kesif', label: 'Keyword & Benzer Siteler' },
-    { id: 'yontem', label: 'Yöntem', noFilter: true },
   ];
   const G_HEDEF = 'Hedef rakipler', G_YAKIN = 'Bize yakın trafikler';
   const GROUPS = [G_HEDEF, G_YAKIN, ...Array.from(new Set(D.domains.map(x => x.grup).filter(Boolean)))];
@@ -116,7 +115,6 @@
       case 'ai': body = h(T.AiTab, props); break;
       case 'kitle': body = h(T.KitleTab, Object.assign({ focus, setFocus }, props)); break;
       case 'kesif': body = h(T.KesifTab, Object.assign({ focus, setFocus }, props)); break;
-      case 'yontem': body = h(T.YontemTab, null); break;
       default: body = h(T.OzetTab, props);
     }
     const chips = [
@@ -172,7 +170,7 @@
       h('div', { className: 'sw-footer' }, 'Kaynak: Similarweb | Veri: ' + META.monthLabels[META.latestMonth] + ' | Son güncelleme: ' + upd),
       h('div', { className: 'page-footer' },
         h('button', { className: 'scroll-top-btn', onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }), title: 'Sayfa başına dön' }, '↑')),
-      modal && h(T.DomainModal, { x: modal, mode, per, onClose: () => setModal(null) })
+      modal && h(T.DomainModal, { key: modal.d, x: modal, mode, per, onClose: () => setModal(null), onCompareTab: x => { setSel([OWN, x.d]); setModal(null); setTab('karsilastirma'); } })
     );
   }
   ReactDOM.createRoot(document.getElementById('root')).render(h(App));
