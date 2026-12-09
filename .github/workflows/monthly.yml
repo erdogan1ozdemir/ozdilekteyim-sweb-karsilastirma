@@ -1,0 +1,39 @@
+name: Aylık veri güncellemesi
+
+on:
+  schedule:
+    # Her ayın 12'si 06:00 UTC (Similarweb bir önceki ayın verisini genellikle ayın ilk 10 gününde yayımlar)
+    - cron: "0 6 12 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: monthly-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Veriyi çek, depoya işle, dashboard verisini üret
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+        run: python3 scripts/update.py
+      - name: Değişiklikleri gönder
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "Değişiklik yok."
+          else
+            git commit -m "Veri güncellemesi: $(python3 -c "import json;print(json.load(open('data/history.json'))['meta']['latestMonth'])")"
+            git push
+          fi

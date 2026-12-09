@@ -1,0 +1,27 @@
+# ozdilekteyim-sweb-karsilastirma - gidişat kaydı
+
+**Proje:** Özdilekteyim rakip trafik karşılaştırma dashboard'u (Similarweb verisi).
+**Ne için açıldı:** Özdilekteyim ekibi "Rakip Analizi.xlsx" dosyasında elle takip ettiği Similarweb metriklerini (ziyaret + sıralama, ~180 site) aylık güncellenen bir dashboard'da görmek istedi.
+**Hedef:** Aylık otomatik veri çekimi (Apify) + geçmiş deposu + çok sekmeli, filtreli dashboard; Vercel'de yayın.
+**Repo:** https://github.com/erdogan1ozdemir/ozdilekteyim-sweb-karsilastirma
+**Durum:** Dashboard ve veri hattı hazır, repoya gönderildi. Bekleyen: Vercel deploy (kullanıcı onayıyla), repo secret `APIFY_TOKEN` (kullanıcı ekleyecek).
+
+## 2026-12-09
+
+**Talep:** 4-5 domainde test koşusu yapıp Excel ile karşılaştır; tutuyorsa tüm domainler + ek alanlar (kanal, etkileşim, AI, kitle, keyword, benzer siteler; "kendi verisiyle kalibrasyon" hariç) için veri çek, aylık + 3 aylık görünümlü, dinamik filtreli çok sekmeli dashboard kur; Excel'deki geçmişi kullan; sonra aylık rutine bağla. Depolama + dashboard için bu repo kullanılacak, ardından Vercel.
+
+**Yapılanlar:**
+- Test: `memo23/similarweb-scraper` actor'ı ile ozdilekteyim.com, trendyol.com, karaca.com, boyner.com.tr, oysho.com çekildi; Eyl 2026 ziyaret ve sıralama değerleri Excel ile birebir tuttu. (oysho.com sıralaması İspanya ülke sırası; kullanıcı talebiyle Excel'deki alan adları aynen korundu.)
+- Tam çekim: 194 domain (Excel'deki 177 tekil + Hedef sayfasından 17 yeni). 186'sında veri var; 8'inde Similarweb verisi yok (camper.com.tr, kumtel.com.tr, vakkoroma.com, deichmann.com.tr, eniyisinde.tr, pasabahce.com.tr, sarar.com.tr, calvinklein.com.tr - Excel'de de "-").
+- Veri hattı (`scripts/`): `seed_excel.py` (Excel -> `data/seed/excel-history.json` + `data/domains.csv`), `fetch_apify.py` (APIFY_TOKEN ile çekim), `ingest.py` (-> `data/history.json` + `data/raw/YYYY-MM.json`), `build_data.py` (-> `data/dashboard.js`), `update.py` (hepsi). Idempotent çalıştığı ve bir sonraki ay senaryosu (kaydırılmış veriyle) kopya üzerinde doğrulandı.
+- Dashboard: sezonsallık dashboard kabuğu baz alındı (React UMD, JSX/Babel yok). 9 sekme: Genel Bakış, Trafik & Sıralama, Karşılaştırma, Trafik Kaynakları, Etkileşim, AI Trafiği, Kitle, Keyword & Benzer Siteler, Yöntem. Global filtreler: Grup (hedef rakipler / bize yakın trafikler / kategori rakip grupları), Kategori, İş modeli, Pazaryeri, trafik büyüklüğü; Aylık / 3 Aylık + dönem seçimi. Site detay modalı, CSV indirme, paylaşılabilir bağlantı, açık/koyu tema, mobil uyum.
+- Aylık rutin: `.github/workflows/monthly.yml` (her ayın 12'si + elle tetikleme) veriyi çekip commit eder; Vercel commit ile yeniden yayınlar.
+- Tarayıcıda doğrulandı: 9 sekme, 3 aylık görünüm, filtre, modal, koyu tema, 375 px mobil (yatay taşma yok), konsol hatasız.
+
+**Varsayımlar / dikkat:**
+- Excel'de "Mayıs-Haziran-Temmuz 2026" kolonu karışık: ~45 satır aylık seviyede girilmiş. Kural: değer / ort(Ağu, Eyl 2026) < 1.5 ise aylık kabul edilip x3 (tahmin, "~"); 1.5-2.3 arası belirsiz ("*", 13 satır); üstü 3 aylık toplam.
+- 3 aylık pencereler May-Tem / Ağu-Eki / Kas-Oca / Şub-Nis. Ağu-Eki 2026 = Excel Ağu + Similarweb Eyl, Eki. Pencere tamamlanmadıysa "son 3 ay" ayrıca gösterilir.
+- Kanal / etkileşim / AI / kitle / keyword metrikleri yalnızca Kas 2026 görünümü; bu metriklerin MoM'u ikinci aylık çekimden itibaren mümkün.
+- Excel'de kategorisi olmayan 11 domain ile yeni eklenen 17 domainin kategori / iş modeli etiketleri tarafımdan atandı (`seed_excel.py` içinde `EK_KATEGORI`); ekipçe gözden geçirilmeli.
+- Referral kaynak alan adları Similarweb'de büyük oranda kilitli geliyor; "top referral" listesi sınırlı.
+- Similarweb yalnızca son 3 ayı döndürür; aylık iş 3 aydan uzun aksarsa aradaki aylar eksik kalır.

@@ -1,0 +1,8 @@
+scripts
+.github
+README.md
+*-claude.md
+data/raw
+data/seed
+data/history.json
+data/domains.csv

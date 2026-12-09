@@ -1,0 +1,178 @@
+// Uygulama kabuğu: üst bar, sekmeler, global filtreler
+(function(){
+  const S = window.SW, h = S.h, T = window.TABS;
+  const { MultiSelect } = window.C;
+  const { META, D, OWN, V } = S;
+  const B = window.BRAND || {};
+  const SLUG = B.slug || 'dashboard';
+  const AGENCY = B.agency || {};
+  const LS = { get(k, d) { try { const v = localStorage.getItem(SLUG + '.' + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(SLUG + '.' + k, v); } catch (e) {} } };
+
+  const TAB_DEFS = [
+    { id: 'ozet', label: 'Genel Bakış', per: true },
+    { id: 'trafik', label: 'Trafik & Sıralama', per: true },
+    { id: 'karsilastirma', label: 'Karşılaştırma', per: true },
+    { id: 'kaynak', label: 'Trafik Kaynakları' },
+    { id: 'etkilesim', label: 'Etkileşim' },
+    { id: 'ai', label: 'AI Trafiği' },
+    { id: 'kitle', label: 'Kitle' },
+    { id: 'kesif', label: 'Keyword & Benzer Siteler' },
+    { id: 'yontem', label: 'Yöntem', noFilter: true },
+  ];
+  const G_HEDEF = 'Hedef rakipler', G_YAKIN = 'Bize yakın trafikler';
+  const GROUPS = [G_HEDEF, G_YAKIN, ...Array.from(new Set(D.domains.map(x => x.grup).filter(Boolean)))];
+  const CATS = Array.from(new Set(D.domains.map(x => x.cat))).sort((a, b) => a.localeCompare(b, 'tr'));
+  const MODELS = Array.from(new Set(D.domains.map(x => x.model).filter(Boolean))).sort();
+  const SIZES = [
+    { value: '', label: 'Tüm büyüklükler' },
+    { value: '10000000-', label: '10M+ ziyaret' },
+    { value: '1000000-10000000', label: '1M - 10M ziyaret' },
+    { value: '100000-1000000', label: '100K - 1M ziyaret' },
+    { value: '0-100000', label: '100K altı ziyaret' },
+  ];
+  const lastQ = (META.quarters.filter(q => q.kind !== 'roll').pop() || META.quarters[META.quarters.length - 1]).k;   // varsayılan: tamamlanan son hizalı pencere
+  const DEF = { tab: 'ozet', mode: 'm', perM: META.latestMonth, perQ: lastQ, grp: [], cat: [], model: [], mp: '', size: '' };
+
+  function readHash() {
+    try {
+      const raw = location.hash.replace(/^#/, ''); if (!raw) return {};
+      const parts = raw.split('&'), st = {};
+      const v = parts.find(p => p.startsWith('v='));
+      if (v) Object.assign(st, JSON.parse(decodeURIComponent(atob(v.slice(2)))) || {});
+      if (TAB_DEFS.some(t => t.id === parts[0])) st.tab = parts[0];
+      return st;
+    } catch (e) { return {}; }
+  }
+  function writeHash(st) {
+    const diff = {};
+    Object.keys(DEF).forEach(k => { if (k !== 'tab' && JSON.stringify(st[k]) !== JSON.stringify(DEF[k])) diff[k] = st[k]; });
+    let hash = '#' + st.tab;
+    if (Object.keys(diff).length) hash += '&v=' + btoa(encodeURIComponent(JSON.stringify(diff)));
+    if (location.hash !== hash) { try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e) {} }
+  }
+
+  function App() {
+    const init = React.useMemo(() => Object.assign({}, DEF, { tab: LS.get('tab', 'ozet') }, readHash()), []);
+    const [st, setSt] = React.useState(() => {
+      const s = Object.assign({}, init);
+      if (!META.months.includes(s.perM)) s.perM = DEF.perM;
+      if (!META.quarters.some(q => q.k === s.perQ)) s.perQ = DEF.perQ;
+      if (!TAB_DEFS.some(t => t.id === s.tab)) s.tab = 'ozet';
+      return s;
+    });
+    const up = patch => setSt(p => Object.assign({}, p, patch));
+    const [theme, setTheme] = React.useState(() => LS.get('theme', '') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    const [modal, setModal] = React.useState(null);
+    const [sel, setSel] = React.useState(() => S.nearest(D.domains.filter(x => x.yakin), 7));
+    const [focus, setFocus] = React.useState(OWN);
+    const [copied, setCopied] = React.useState(false);
+    const [scrolled, setScrolled] = React.useState(false);
+
+    React.useEffect(() => { document.documentElement.dataset.theme = theme; LS.set('theme', theme); }, [theme]);
+    React.useEffect(() => { writeHash(st); LS.set('tab', st.tab); }, [st]);
+    React.useEffect(() => {
+      const f = () => { const hs = readHash(); if (hs.tab) setSt(p => Object.assign({}, DEF, { tab: p.tab }, hs)); };
+      window.addEventListener('hashchange', f);
+      return () => window.removeEventListener('hashchange', f);
+    }, []);
+    React.useEffect(() => {
+      const f = () => setScrolled(window.scrollY > 140);
+      window.addEventListener('scroll', f, { passive: true });
+      return () => window.removeEventListener('scroll', f);
+    }, []);
+
+    const mode = st.mode, per = mode === 'm' ? st.perM : st.perQ;
+    const rows = React.useMemo(() => {
+      const [lo, hi] = st.size ? st.size.split('-').map(v => v === '' ? Infinity : Number(v)) : [null, null];
+      return D.domains.filter(x => {
+        if (x.d === OWN) return true;
+        if (st.grp.length && !st.grp.some(g => g === G_HEDEF ? x.hedef : g === G_YAKIN ? x.yakin : x.grup === g)) return false;
+        if (st.cat.length && !st.cat.includes(x.cat)) return false;
+        if (st.model.length && !st.model.includes(x.model)) return false;
+        if (st.mp === 'evet' && !x.mp) return false;
+        if (st.mp === 'hayir' && x.mp) return false;
+        if (st.size) { const v = V(x, 'm', META.latestMonth); if (v == null || v < lo || v >= hi) return false; }
+        return true;
+      });
+    }, [st.grp, st.cat, st.model, st.mp, st.size]);
+    const hasFilter = st.grp.length || st.cat.length || st.model.length || st.mp || st.size;
+    const tabDef = TAB_DEFS.find(t => t.id === st.tab);
+    const P = S.periods(mode);
+    const openDomain = x => setModal(x);
+    const share = () => {
+      const done = () => { setCopied(true); setTimeout(() => setCopied(false), 1800); };
+      try { navigator.clipboard.writeText(location.href).then(done, done); } catch (e) { done(); }
+    };
+    const setTab = id => { up({ tab: id }); window.scrollTo({ top: 0 }); };
+
+    const props = { rows, mode, per, openDomain };
+    let body;
+    switch (st.tab) {
+      case 'trafik': body = h(T.TrafikTab, props); break;
+      case 'karsilastirma': body = h(T.KarsilastirmaTab, Object.assign({ sel, setSel }, props)); break;
+      case 'kaynak': body = h(T.KaynakTab, props); break;
+      case 'etkilesim': body = h(T.EtkilesimTab, props); break;
+      case 'ai': body = h(T.AiTab, props); break;
+      case 'kitle': body = h(T.KitleTab, Object.assign({ focus, setFocus }, props)); break;
+      case 'kesif': body = h(T.KesifTab, Object.assign({ focus, setFocus }, props)); break;
+      case 'yontem': body = h(T.YontemTab, null); break;
+      default: body = h(T.OzetTab, props);
+    }
+    const chips = [
+      ...st.grp.map(g => ({ l: g, rm: () => up({ grp: st.grp.filter(v => v !== g) }) })),
+      ...st.cat.map(g => ({ l: g, rm: () => up({ cat: st.cat.filter(v => v !== g) }) })),
+      ...st.model.map(g => ({ l: g, rm: () => up({ model: st.model.filter(v => v !== g) }) })),
+      ...(st.mp ? [{ l: st.mp === 'evet' ? 'Pazaryeri' : 'Pazaryeri dışı', rm: () => up({ mp: '' }) }] : []),
+      ...(st.size ? [{ l: SIZES.find(s => s.value === st.size).label, rm: () => up({ size: '' }) }] : []),
+    ];
+    const upd = META.updatedAt.split('-').reverse().join('.');
+
+    return h('div', { className: 'app' },
+      h('div', { className: 'topbar' },
+        h('div', { className: 'logo' },
+          h('img', { src: 'assets/brand-logo.svg', alt: B.name, style: { height: 28, marginRight: 14, filter: 'brightness(0) invert(1)', flexShrink: 0 } }),
+          h('div', { className: 'title-block' }, B.subtitle && h('div', { className: 'subtitle' }, B.subtitle), h('div', { className: 'title' }, B.title))),
+        h('div', { className: 'spacer' }),
+        h('div', { className: 'inbound-brand' },
+          h('div', { className: 'inbound-ctrls' },
+            h('span', { className: 'ctrl inbound-ctrl sw-stamp', title: 'Verinin kapsadığı son ay ve son güncelleme tarihi' }, 'Veri: ' + META.monthLabels[META.latestMonth] + ' / güncelleme ' + upd),
+            h('button', { className: 'ctrl inbound-ctrl' + (copied ? ' active' : ''), onClick: share, title: 'Bu görünümün bağlantısını kopyala' }, copied ? 'Kopyalandı' : 'Paylaş'),
+            h('button', { className: 'ctrl inbound-ctrl', onClick: () => setTheme(theme === 'dark' ? 'light' : 'dark'), title: 'Açık / koyu tema' }, theme === 'dark' ? '☀ Açık' : '☾ Koyu')),
+          AGENCY.show && h('div', { className: 'inbound-logo-wrap' },
+            h('img', { src: 'assets/agency-logo.png', alt: AGENCY.label || '', style: { height: 20, display: 'block' } }),
+            AGENCY.name && h('div', { className: 'sw-agency' }, AGENCY.name)))
+      ),
+      h('div', { className: 'tabs' }, TAB_DEFS.map(t => h('button', { key: t.id, className: 'tab' + (st.tab === t.id ? ' active' : ''), onClick: () => setTab(t.id) },
+        t.label, t.id === 'trafik' && h('span', { className: 'badge' }, rows.length)))),
+
+      !tabDef.noFilter && h('div', { className: 'global-filter-wrap' + (scrolled ? ' scrolled' : '') },
+        h('div', { className: 'filter-panel' },
+          h('div', { className: 'filter-panel-label' }, h('strong', null, 'Filtreler'), ' ', h('span', { className: 'txt-3' }, rows.length + ' / ' + D.domains.length + ' site')),
+          h(MultiSelect, { label: 'Grup', options: GROUPS, selected: st.grp, onChange: v => up({ grp: v }), width: 200, searchable: false }),
+          h(MultiSelect, { label: 'Kategori', options: CATS, selected: st.cat, onChange: v => up({ cat: v }), width: 190 }),
+          h(MultiSelect, { label: 'İş modeli', options: MODELS, selected: st.model, onChange: v => up({ model: v }), width: 170, searchable: false }),
+          h(S.Select, { value: st.mp, onChange: v => up({ mp: v }), label: 'Pazaryeri', options: [{ value: '', label: 'Pazaryeri: tümü' }, { value: 'evet', label: 'Yalnızca pazaryeri' }, { value: 'hayir', label: 'Pazaryeri dışı' }] }),
+          h(S.Select, { value: st.size, onChange: v => up({ size: v }), label: 'Trafik büyüklüğü', options: SIZES }),
+          hasFilter ? h('button', { className: 'chip-btn', onClick: () => up({ grp: [], cat: [], model: [], mp: '', size: '' }) }, '× Temizle') : null
+        ),
+        h('div', { className: 'filter-panel filter-panel-secondary' },
+          tabDef.per ? [
+            h('div', { key: 'l', className: 'filter-panel-label' }, h('strong', null, 'Dönem')),
+            h('div', { key: 's', className: 'segmented' },
+              h('button', { className: mode === 'm' ? 'active' : '', onClick: () => up({ mode: 'm' }) }, 'Aylık'),
+              h('button', { className: mode === 'q' ? 'active' : '', onClick: () => up({ mode: 'q' }) }, '3 Aylık')),
+            h(S.Select, { key: 'p', value: per, onChange: v => up(mode === 'm' ? { perM: v } : { perQ: v }), label: 'Dönem seçimi', options: P.map(p => ({ value: p.k, label: p.label })).reverse() }),
+            h('span', { key: 'n', className: 'txt-3 sw-pernote' }, mode === 'm' ? 'Değişim: önceki aya göre / YoY: geçen yılın aynı ayına göre' : 'Değişim: önceki 3 aylık döneme göre / YoY: geçen yılın aynı dönemine göre')
+          ] : h('span', { className: 'txt-3 sw-pernote' }, 'Bu sekmedeki metrikler ' + META.monthLabels[META.snapMonth] + ' görünümüne aittir; ziyaret değerleri ' + META.monthLabels[META.latestMonth] + ' ayını gösterir.'),
+          chips.length > 0 && h('div', { className: 'filter-chips', style: { marginLeft: 'auto' } }, chips.map(c => h('button', { key: c.l, className: 'filter-chip', onClick: c.rm, title: 'Filtreyi kaldır' }, c.l, h('span', { className: 'x' }, ' ×'))))
+        )
+      ),
+      h('div', { className: 'content tab-content-anim', key: st.tab }, body),
+      h('div', { className: 'sw-footer' }, 'Kaynak: Similarweb | Veri: ' + META.monthLabels[META.latestMonth] + ' | Son güncelleme: ' + upd),
+      h('div', { className: 'page-footer' },
+        h('button', { className: 'scroll-top-btn', onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }), title: 'Sayfa başına dön' }, '↑')),
+      modal && h(T.DomainModal, { x: modal, mode, per, onClose: () => setModal(null) })
+    );
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+})();

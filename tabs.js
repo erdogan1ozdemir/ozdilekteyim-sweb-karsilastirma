@@ -1,0 +1,612 @@
+// Sekmeler
+window.TABS = (function(){
+  const S = window.SW, h = S.h, C = window.C;
+  const { Kpi, LineChart, BarChart, Donut, InfoIcon, MultiSelect, EmptyState, Sparkline, Modal } = C;
+  const { V, RK, chg, pct, fRank, fDur, fmtNum, fmtFull, fmtPct, median, OWN, META, D, byD } = S;
+  const { Delta, RankDelta, DomainName, useSort, Th, Insight, G, Rd, B, Sgn, Source, StackedBars, Legend, Bar, Select, tipProps } = S;
+  const SNAP_L = META.monthLabels[META.snapMonth] || META.snapMonth;
+  const SRC = 'Similarweb - toplam ziyaret (masaüstü + mobil web)';
+
+  const prettyCat = c => { if (!c) return ''; const s = c.split('/').pop().replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+  const CC = { TR: 'Türkiye', US: 'ABD', DE: 'Almanya', FR: 'Fransa', NL: 'Hollanda', GB: 'Birleşik Krallık', ES: 'İspanya', PL: 'Polonya', PT: 'Portekiz', RO: 'Romanya', GR: 'Yunanistan', BG: 'Bulgaristan', AZ: 'Azerbaycan', RU: 'Rusya', IT: 'İtalya', UZ: 'Özbekistan', IN: 'Hindistan', MX: 'Meksika', BR: 'Brezilya', CA: 'Kanada', KZ: 'Kazakistan', IQ: 'Irak', SA: 'Suudi Arabistan', AE: 'BAE', BE: 'Belçika', AT: 'Avusturya', CH: 'İsviçre', UA: 'Ukrayna', CY: 'Kıbrıs', GE: 'Gürcistan', IR: 'İran', EG: 'Mısır' };
+  const cName = c => CC[c] || c || '-';
+  const trTxt = x => x.tr == null ? '-' : x.tr === 0 ? h('span', { className: 'txt-3', title: 'Türkiye, sitenin en çok trafik aldığı ilk 5 ülke arasında yer almıyor.' }, 'ilk 5 dışı') : pct(x.tr, 0);
+  const verb = v => v == null ? '' : v > 0.005 ? 'artmıştır' : v < -0.005 ? 'gerilemiştir' : 'yatay seyretmiştir';
+  function card(title, hint, body, info, extra) {
+    return h('div', Object.assign({ className: 'card' }, extra || {}),
+      h('div', { className: 'card-header' }, h('h3', null, title, info && h(InfoIcon, { title }, info)), hint && h('div', { className: 'hint' }, hint)),
+      body);
+  }
+  const flagMark = f => f === 'est' ? '~' : f === 'amb' ? '*' : '';
+  const flagTip = f => f === 'est' ? 'Takip dosyasında aylık seviyede girilmiş değer; 3 aylık toplam, 3 ile çarpılarak tahmin edilmiştir.'
+    : f === 'amb' ? 'Takip dosyasındaki değerin aylık mı 3 aylık toplam mı olduğu net değildir; 3 aylık toplam kabul edilmiştir.'
+    : f === 'calc' ? 'Aylık değerlerin toplamından hesaplanmıştır.' : undefined;
+
+  // =============== 1. GENEL BAKIŞ ===============
+  function OzetTab({ rows, mode, per, openDomain }) {
+    const own = S.own, P = S.periods(mode), pl = S.pLabel(mode, per);
+    const pk = S.prevK(mode, per), yk = S.yoyK(mode, per);
+    const v = V(own, mode, per), d1 = chg(own, mode, per, 'prev'), d12 = chg(own, mode, per, 'yoy');
+    const rc = S.rankChg(own, mode, per), rk = RK(own, mode, per);
+    const medPrev = median(rows.map(x => chg(x, mode, per, 'prev')));
+    const medYoy = median(rows.map(x => chg(x, mode, per, 'yoy')));
+    const ranked = rows.filter(x => V(x, mode, per) != null).sort((a, b) => V(b, mode, per) - V(a, mode, per));
+    const pos = ranked.findIndex(x => x.d === OWN) + 1;
+    const lm = own.m[META.latestMonth] || [];
+    const orgMed = median(rows.map(x => S.ch(x, 'organic')));
+    const hedef = D.domains.filter(x => x.hedef);
+    const tableRows = [own, ...hedef.filter(x => x.d !== OWN)].filter(x => V(x, mode, per) != null || x.d === OWN);
+    const sort = useSort('v');
+    const getters = { d: x => x.d, v: x => V(x, mode, per), d1: x => chg(x, mode, per, 'prev'), d12: x => chg(x, mode, per, 'yoy'), rk: x => RK(x, mode, per), org: x => S.ch(x, 'organic'), dir: x => S.ch(x, 'direct'), bn: x => S.snap(x) && S.snap(x).bounce, dur: x => S.snap(x) && S.snap(x).dur };
+    const movers = rows.filter(x => (V(x, mode, per) || 0) >= 100000 && chg(x, mode, per, 'prev') != null).sort((a, b) => chg(b, mode, per, 'prev') - chg(a, mode, per, 'prev'));
+    const up = movers.slice(0, 8), down = movers.slice(-8).reverse();
+    const barData = tableRows.map(x => ({ label: x.d, value: chg(x, mode, per, 'prev'), color: x.d === OWN ? undefined : undefined })).filter(x => x.value != null);
+    const cmpWord = mode === 'm' ? 'önceki aya' : 'önceki 3 aylık döneme';
+    const full = rows.filter(x => P.every(p => V(x, mode, p.k) != null));   // medyan çizgisi: tüm dönemlerde verisi bulunan siteler
+
+    return h('div', null,
+      h('div', { className: 'grid grid-kpi kpi-6', style: { marginBottom: 14 } },
+        h(Kpi, { label: 'Ziyaret / ' + pl, value: fmtNum(v), chip: d1 != null ? fmtPct(d1) : null, chipClass: S.cls(d1), sub: d1 != null ? S.pLabel(mode, pk) + ' dönemine göre' : 'önceki dönem verisi bulunmuyor', accent: true }),
+        h(Kpi, { label: 'Yıllık değişim (YoY)', value: d12 != null ? fmtPct(d12) : '-', sub: d12 != null ? S.pLabel(mode, yk) + ' dönemine göre' : 'geçen yılın aynı dönemi bulunmuyor' }),
+        h(Kpi, { label: 'Ülke sıralaması (TR)', value: fRank(rk), chip: rc && rc.d ? (rc.d > 0 ? '↑ ' : '↓ ') + Math.abs(rc.d).toLocaleString('tr-TR') : null, chipClass: rc ? (rc.d > 0 ? 'pos' : rc.d < 0 ? 'neg' : 'neu') : 'neu', sub: rc ? S.pLabel(mode, rc.pk) + ': ' + fRank(rc.from) : 'Similarweb ülke sıralaması' }),
+        h(Kpi, { label: 'Kategori sıralaması', value: fRank(lm[3]), sub: prettyCat(own.s && own.s.cat) + ' / ' + META.monthLabels[META.latestMonth] }),
+        h(Kpi, { label: 'Seçili setteki sıra', value: pos ? pos + ' / ' + ranked.length : '-', sub: 'ziyaret büyüklüğüne göre' }),
+        h(Kpi, { label: 'Organik arama payı', value: pct(S.ch(own, 'organic')), sub: 'set medyanı ' + pct(orgMed) + ' / ' + SNAP_L })
+      ),
+      v != null && h(Insight, null,
+        h(B, null, pl), ' döneminde Özdilekteyim ziyaretleri ', h(B, null, fmtNum(v)), ' olarak ölçülmüştür',
+        d1 != null ? [', ', cmpWord, ' göre ', h(Sgn, { key: 's', v: d1 }, fmtPct(d1)), ' ', verb(d1), '.'] : '.',
+        d1 != null && medPrev != null && [' Aynı dönemde seçili setin (', rows.length, ' site) medyan değişimi ', h(Sgn, { key: 'm', v: medPrev }, fmtPct(medPrev)), ' seviyesindedir.']
+      ),
+      rc && rc.d !== 0 && h(Insight, null,
+        'Ülke sıralaması ', h(B, null, fRank(rc.from) + ' → ' + fRank(rc.to)), ' olarak güncellenmiş, ',
+        rc.d > 0 ? h(G, null, Math.abs(rc.d).toLocaleString('tr-TR') + ' basamak iyileşme ↑') : h(Rd, null, Math.abs(rc.d).toLocaleString('tr-TR') + ' basamak gerileme ↓'), ' görülmüştür.'
+      ),
+      d12 != null && h(Insight, null,
+        h(B, null, S.pLabel(mode, yk)), ' dönemine göre ziyaretler ', h(Sgn, { v: d12 }, fmtPct(d12)), ' seviyesindedir',
+        medYoy != null ? ['; seçili setin medyan yıllık değişimi ', h(Sgn, { key: 'y', v: medYoy }, fmtPct(medYoy)), ' olmuştur.'] : '.'
+      ),
+
+      h('div', { className: 'grid grid-2', style: { margin: '16px 0 18px' } },
+        card('Ziyaret trendi', mode === 'm' ? 'Aylık ziyaret' : '3 aylık toplam ziyaret',
+          h('div', null,
+            h(LineChart, { legend: true, height: 250, labels: P.map(p => S.pLabel(mode, p.k)), series: [
+              { name: 'Özdilekteyim', color: 'var(--coral)', values: P.map(p => V(own, mode, p.k)) },
+              ...(full.length >= 5 ? [{ name: 'Set medyanı (' + full.length + ' site)', color: 'var(--ink-3)', dashed: true, overlay: true, values: P.map(p => median(full.map(x => V(x, mode, p.k)))) }] : []),
+            ] }),
+            h(Source, null, SRC + ' | yalnızca verisi bulunan dönemler gösterilir')
+          ),
+          h('span', null, h('strong', null, 'Ne gösterir? '), 'Özdilekteyim ziyaretlerinin dönemler boyunca seyri ve filtrelerle seçilen sitelerin medyan ziyareti. Medyan, seti ortadan ikiye bölen değerdir; çok büyük sitelerin etkisini sınırlar. Dönemler arası kıyas tutarlı kalsın diye medyan, gösterilen tüm dönemlerde verisi bulunan siteler üzerinden hesaplanır.')
+        ),
+        card('Dönemsel değişim: hedef rakipler', pl + ' / ' + cmpWord + ' göre',
+          barData.length ? h('div', null, h(BarChart, { data: barData, height: 250 }), h(Source, null, SRC))
+            : h(EmptyState, { title: 'Karşılaştırma dönemi bulunmuyor', desc: 'Seçili dönemin bir önceki dönemine ait veri depoda yer almıyor.' }),
+          h('span', null, 'Özdilekteyim ve hedef rakip olarak işaretlenen sitelerin seçili dönemdeki ziyaret değişimi.')
+        )
+      ),
+
+      h('div', { className: 'card flush', style: { marginBottom: 18 } },
+        h('div', { className: 'card-title-row' }, h('h3', null, 'Hedef rakipler özeti'), h('span', { className: 'hint' }, pl)),
+        h('div', { className: 'tbl-wrap' }, h('table', { className: 'tbl' },
+          h('thead', null, h('tr', null,
+            h(Th, { sort, k: 'd', label: 'Site', tip: 'Alan adı. Ada tıklandığında site detayı açılır.' }),
+            h(Th, { sort, k: 'v', label: 'Ziyaret', num: true, tip: pl + ' dönemi toplam ziyaret (Similarweb).' }),
+            h(Th, { sort, k: 'd1', label: 'Değişim', num: true, tip: 'Seçili dönemin, ' + S.pLabel(mode, pk) + ' dönemine göre ziyaret değişimi.' }),
+            h(Th, { sort, k: 'd12', label: 'YoY', num: true, tip: 'Seçili dönemin, ' + S.pLabel(mode, yk) + ' dönemine göre ziyaret değişimi.' }),
+            h(Th, { sort, k: 'rk', label: 'Ülke sırası', num: true, tip: 'Similarweb ülke sıralaması; sitenin en çok trafik aldığı ülkede.' }),
+            h(Th, { sort, k: 'org', label: 'Organik', num: true, tip: 'Organik aramadan gelen trafiğin payı / ' + SNAP_L + ' görünümü.' }),
+            h(Th, { sort, k: 'dir', label: 'Direct', num: true, tip: 'Doğrudan gelen trafiğin payı / ' + SNAP_L + ' görünümü.' }),
+            h(Th, { sort, k: 'bn', label: 'Bounce Rate', num: true, tip: 'Tek sayfa görüntüleyip ayrılan ziyaretlerin oranı / ' + SNAP_L + '.' }),
+            h(Th, { sort, k: 'dur', label: 'Ort. süre', num: true, tip: 'Ortalama ziyaret süresi (dk:sn) / ' + SNAP_L + '.' })
+          )),
+          h('tbody', null, sort.apply(tableRows, getters).map(x => h('tr', { key: x.d, className: 'clickable' + (x.d === OWN ? ' own-row' : ''), onClick: () => openDomain(x) },
+            h('td', null, h(DomainName, { x, onOpen: openDomain })),
+            h('td', { className: 'num', title: fmtFull(V(x, mode, per)) }, fmtNum(V(x, mode, per))),
+            h('td', { className: 'num' }, h(Delta, { v: chg(x, mode, per, 'prev') })),
+            h('td', { className: 'num' }, h(Delta, { v: chg(x, mode, per, 'yoy') })),
+            h('td', { className: 'num' }, fRank(RK(x, mode, per))),
+            h('td', { className: 'num' }, pct(S.ch(x, 'organic'))),
+            h('td', { className: 'num' }, pct(S.ch(x, 'direct'))),
+            h('td', { className: 'num' }, pct(x.s && x.s.bounce)),
+            h('td', { className: 'num' }, fDur(x.s && x.s.dur))
+          )))
+        ))
+      ),
+
+      h('div', { className: 'grid grid-2' },
+        [['En yüksek artış gösteren siteler', up], ['En yüksek gerileme gösteren siteler', down]].map(([t, list], i) =>
+          h('div', { key: i, className: 'card flush' },
+            h('div', { className: 'card-title-row' }, h('h3', null, t), h('span', { className: 'hint' }, pl + ' / 100K+ ziyaret')),
+            list.length ? h('table', { className: 'tbl' }, h('tbody', null, list.map(x => h('tr', { key: x.d, className: 'clickable' + (x.d === OWN ? ' own-row' : ''), onClick: () => openDomain(x) },
+              h('td', null, h(DomainName, { x, onOpen: openDomain })),
+              h('td', { className: 'cat-cell' }, x.cat),
+              h('td', { className: 'num' }, fmtNum(V(x, mode, per))),
+              h('td', { className: 'num' }, h(Delta, { v: chg(x, mode, per, 'prev') }))
+            )))) : h('div', { className: 'card-body' }, h(EmptyState, { title: 'Karşılaştırma dönemi bulunmuyor' }))
+          ))
+      )
+    );
+  }
+
+  // =============== 2. TRAFİK & SIRALAMA ===============
+  function TrafikTab({ rows, mode, per, openDomain }) {
+    const P = S.periods(mode), pl = S.pLabel(mode, per);
+    const [q, setQ] = React.useState('');
+    const [showRank, setShowRank] = React.useState(true);
+    const sort = useSort('p:' + per);
+    React.useEffect(() => { if (sort.s.key.startsWith('p:') && sort.s.key !== 'p:' + per) sort.set({ key: 'p:' + per, dir: -1 }); }, [per, mode]);
+    const getters = { d: x => x.d, cat: x => x.cat, d1: x => chg(x, mode, per, 'prev'), d12: x => chg(x, mode, per, 'yoy'), rk: x => RK(x, mode, per), tr: x => x.tr };
+    P.forEach(p => { getters['p:' + p.k] = x => V(x, mode, p.k); });
+    const list = sort.apply(rows.filter(x => !q || x.d.includes(q.toLowerCase())), getters);
+    const tot = list.reduce((a, x) => a + (V(x, mode, per) || 0), 0);
+    const noData = list.filter(x => V(x, mode, per) == null).length;
+    const doCsv = () => S.exportCSV('ozdilekteyim-rakip-trafik-' + (mode === 'm' ? 'aylik' : '3aylik') + '.csv', list, [
+      { label: 'Site', get: x => x.d }, { label: 'Kategori', get: x => x.cat },
+      ...P.flatMap(p => [{ label: S.pLabel(mode, p.k) + ' ziyaret', get: x => V(x, mode, p.k) }, { label: S.pLabel(mode, p.k) + ' sıralama', get: x => RK(x, mode, p.k) }]),
+      { label: 'Değişim (' + pl + ')', get: x => { const c = chg(x, mode, per, 'prev'); return c == null ? '' : (c * 100).toFixed(1); } },
+      { label: 'YoY (' + pl + ')', get: x => { const c = chg(x, mode, per, 'yoy'); return c == null ? '' : (c * 100).toFixed(1); } },
+    ]);
+    return h('div', null,
+      h('div', { className: 'grid grid-kpi kpi-5', style: { marginBottom: 14 } },
+        h(Kpi, { label: 'Listelenen site', value: String(list.length), sub: D.domains.length + ' site içinden', accent: true }),
+        h(Kpi, { label: 'Toplam ziyaret', value: fmtNum(tot), sub: pl }),
+        h(Kpi, { label: 'Medyan değişim', value: fmtPct(median(list.map(x => chg(x, mode, per, 'prev')))), sub: S.pLabel(mode, S.prevK(mode, per)) + ' dönemine göre' }),
+        h(Kpi, { label: 'Artış gösteren', value: String(list.filter(x => (chg(x, mode, per, 'prev') || 0) > 0.005).length), chip: '↑', chipClass: 'pos', sub: 'seçili dönemde' }),
+        h(Kpi, { label: 'Gerileme gösteren', value: String(list.filter(x => (chg(x, mode, per, 'prev') || 0) < -0.005).length), chip: '↓', chipClass: 'neg', sub: 'seçili dönemde' })
+      ),
+      h('div', { className: 'card flush' },
+        h('div', { className: 'card-title-row sw-toolbar' },
+          h('h3', null, mode === 'm' ? 'Aylık ziyaret ve sıralama' : '3 aylık ziyaret ve sıralama'),
+          h('input', { className: 'input', placeholder: 'Site ara', value: q, onChange: e => setQ(e.target.value), style: { width: 180 } }),
+          h('label', { className: 'sw-check' }, h('input', { type: 'checkbox', checked: showRank, onChange: e => setShowRank(e.target.checked) }), ' Sıralamayı göster'),
+          h('button', { className: 'chip-btn', onClick: doCsv }, 'CSV indir')
+        ),
+        h('div', { className: 'tbl-wrap', style: { maxHeight: 640 } }, h('table', { className: 'tbl tbl-traffic' },
+          h('thead', null, h('tr', null,
+            h('th', { style: { width: 34 } }, '#'),
+            h(Th, { sort, k: 'd', label: 'Site', tip: 'Alan adı. Ada tıklandığında site detayı açılır.' }),
+            h(Th, { sort, k: 'cat', label: 'Kategori', tip: 'Takip dosyasındaki kategori etiketi.' }),
+            P.map(p => h(Th, { key: p.k, sort, k: 'p:' + p.k, num: true, label: S.pLabel(mode, p.k),
+              tip: (mode === 'm' ? S.pLabel(mode, p.k) + ' ayı toplam ziyaret' : S.pLabel(mode, p.k) + ' dönemi 3 aylık toplam ziyaret') + (p.kind === 'roll' ? ' (son 3 ay)' : '') + '; altında aynı dönemin ülke sıralaması yer alır. Kaynak: Similarweb.' })),
+            h(Th, { sort, k: 'd1', num: true, label: 'Değişim', tip: pl + ' döneminin ' + S.pLabel(mode, S.prevK(mode, per)) + ' dönemine göre ziyaret değişimi.' }),
+            h(Th, { sort, k: 'd12', num: true, label: 'YoY', tip: pl + ' döneminin ' + S.pLabel(mode, S.yoyK(mode, per)) + ' dönemine göre ziyaret değişimi.' }),
+            h(Th, { sort, k: 'tr', num: true, label: 'TR payı', tip: 'Ziyaretlerin Türkiye kaynaklı payı / ' + SNAP_L + '. Yurt dışı ağırlıklı alan adlarında ziyaret tüm ülkeleri kapsar.' }),
+            h('th', { title: 'Dönemler boyunca ziyaret seyri.' }, h('span', { className: 'q' }, 'Trend'))
+          )),
+          h('tbody', null, list.map((x, i) => h('tr', { key: x.d, className: 'clickable' + (x.d === OWN ? ' own-row' : ''), onClick: () => openDomain(x) },
+            h('td', { className: 'txt-3 num' }, i + 1),
+            h('td', null, h(DomainName, { x, onOpen: openDomain })),
+            h('td', { className: 'cat-cell' }, x.cat),
+            P.map(p => {
+              const val = V(x, mode, p.k), f = mode === 'q' ? S.FLAG(x, p.k) : '';
+              return h('td', { key: p.k, className: 'num' + (p.k === per ? ' cur' : ''), title: val == null ? undefined : fmtFull(val) + (flagTip(f) ? ' - ' + flagTip(f) : '') },
+                val == null ? h('span', { className: 'txt-3' }, '-') : h('div', null, (flagMark(f) || '') + fmtNum(val)),
+                showRank && RK(x, mode, p.k) != null && h('div', { className: 'rk' }, fRank(RK(x, mode, p.k))));
+            }),
+            h('td', { className: 'num' }, h(Delta, { v: chg(x, mode, per, 'prev') })),
+            h('td', { className: 'num' }, h(Delta, { v: chg(x, mode, per, 'yoy') })),
+            h('td', { className: 'num' }, trTxt(x)),
+            h('td', null, h(Sparkline, { values: P.map(p => V(x, mode, p.k)).filter(v => v != null), color: x.d === OWN ? 'var(--coral)' : 'var(--ink-3)' }))
+          )))
+        )),
+        h('div', { className: 'card-body' },
+          h(Source, null, SRC + ' | ' + P.map(p => S.pLabel(mode, p.k)).join(', ')),
+          mode === 'q' && h('div', { className: 'sw-note' }, '~ : takip dosyasında aylık seviyede girilmiş değerden tahmin edilen 3 aylık toplam. * : değerin aylık mı toplam mı olduğu net olmayan satır. Ağu-Eki 2026 ve sonrası aylık değerlerin toplamından hesaplanmıştır.'),
+          noData > 0 && h('div', { className: 'sw-note' }, noData + ' site için seçili dönemde Similarweb verisi bulunmuyor.')
+        )
+      )
+    );
+  }
+
+  // =============== 3. KARŞILAŞTIRMA ===============
+  function KarsilastirmaTab({ rows, mode, per, sel, setSel }) {
+    const P = S.periods(mode), pl = S.pLabel(mode, per);
+    const [idx, setIdx] = React.useState(false);
+    const xs = sel.map(d => byD.get(d)).filter(Boolean);
+    const color = (x, i) => x.d === OWN ? S.PAL[0] : S.PAL[1 + (i % (S.PAL.length - 1))];
+    const series = xs.map((x, i) => {
+      let vals = P.map(p => V(x, mode, p.k));
+      if (idx) { const base = vals.find(v => v != null); vals = vals.map(v => v == null || !base ? null : v / base * 100); }
+      return { name: x.d, color: color(x, i), values: vals };
+    });
+    const rankSeries = xs.map((x, i) => ({ name: x.d, color: color(x, i), values: P.map(p => RK(x, mode, p.k)) }));
+    const sn = x => x.s || {};
+    const metrics = [
+      ['Ziyaret (' + pl + ')', x => fmtNum(V(x, mode, per))],
+      ['Değişim', x => h(Delta, { v: chg(x, mode, per, 'prev') })],
+      ['YoY', x => h(Delta, { v: chg(x, mode, per, 'yoy') })],
+      ['Ülke sıralaması', x => fRank(RK(x, mode, per))],
+      ['Kategori sıralaması (' + META.monthLabels[META.latestMonth] + ')', x => fRank((x.m[META.latestMonth] || [])[3])],
+      ['Bounce Rate', x => pct(sn(x).bounce)],
+      ['Sayfa / ziyaret', x => sn(x).ppv == null ? '-' : sn(x).ppv.toFixed(2)],
+      ['Ort. ziyaret süresi', x => fDur(sn(x).dur)],
+      ...S.CHANNELS.map(c => [c.label + ' payı', x => pct(S.ch(x, c.k))]),
+      ['AI kaynaklı ziyaret (tahmini)', x => fmtNum(sn(x).aiVisits)],
+      ['Kadın ziyaretçi payı', x => pct(sn(x).gender && sn(x).gender.f)],
+      ['TR payı', x => trTxt(x)],
+    ];
+    return h('div', null,
+      h('div', { className: 'card', style: { marginBottom: 16 } },
+        h('div', { className: 'sw-toolbar' },
+          h('strong', null, 'Karşılaştırılacak siteler'),
+          h(MultiSelect, { label: 'site', options: D.domains.filter(x => Object.keys(x.m).length).map(x => x.d), selected: sel, onChange: s => setSel(s.slice(0, 10)), width: 260, maxDisplay: 1 }),
+          h('button', { className: 'chip-btn', onClick: () => setSel([OWN, ...D.domains.filter(x => x.hedef).map(x => x.d)].slice(0, 10)) }, 'Hedef rakipler'),
+          h('button', { className: 'chip-btn', onClick: () => setSel(S.nearest(D.domains.filter(x => x.yakin), 7)) }, 'Bize yakın trafikler'),
+          h('button', { className: 'chip-btn', onClick: () => setSel([OWN, ...rows.filter(x => x.d !== OWN && V(x, mode, per) != null).sort((a, b) => Math.abs(V(a, mode, per) - V(S.own, mode, per)) - Math.abs(V(b, mode, per) - V(S.own, mode, per))).slice(0, 7).map(x => x.d)]) }, 'Filtredeki en yakın 7 site'),
+          h('span', { className: 'txt-3', style: { fontSize: 12 } }, 'En fazla 10 site')
+        ),
+        h('div', { className: 'filter-chips', style: { marginTop: 10 } }, xs.map((x, i) => h('button', { key: x.d, className: 'filter-chip', onClick: () => setSel(sel.filter(d => d !== x.d)) },
+          h('span', { className: 'sw-dot', style: { background: color(x, i) } }), x.d, h('span', { className: 'x' }, '×'))))
+      ),
+      h('div', { className: 'grid grid-2', style: { marginBottom: 18 } },
+        h('div', { className: 'card' },
+          h('div', { className: 'card-header' }, h('h3', null, idx ? 'Ziyaret endeksi (ilk dönem = 100)' : 'Ziyaret'),
+            h('div', { className: 'segmented' }, h('button', { className: !idx ? 'active' : '', onClick: () => setIdx(false) }, 'Mutlak'), h('button', { className: idx ? 'active' : '', onClick: () => setIdx(true) }, 'Endeks'))),
+          h(LineChart, { legend: true, height: 280, labels: P.map(p => S.pLabel(mode, p.k)), series, yFormat: idx ? (v => v == null ? '-' : Math.round(v).toString()) : fmtNum }),
+          h(Source, null, SRC)
+        ),
+        card('Ülke sıralaması', 'düşük değer daha üst sıra',
+          h('div', null, h(LineChart, { legend: true, height: 280, labels: P.map(p => S.pLabel(mode, p.k)), series: rankSeries, yFormat: v => v == null ? '-' : fRank(Math.round(v)) }), h(Source, null, 'Similarweb ülke sıralaması')),
+          h('span', null, 'Similarweb ülke sıralaması, sitenin en çok trafik aldığı ülkedeki sırasını gösterir. Değer küçüldükçe site üst sıralara çıkar.')
+        )
+      ),
+      h('div', { className: 'card flush' },
+        h('div', { className: 'card-title-row' }, h('h3', null, 'Metrik karşılaştırması'), h('span', { className: 'hint' }, 'Etkileşim, kanal ve kitle değerleri: ' + SNAP_L)),
+        h('div', { className: 'tbl-wrap' }, h('table', { className: 'tbl tbl-compare' },
+          h('thead', null, h('tr', null, h('th', null, 'Metrik'), xs.map((x, i) => h('th', { key: x.d, className: 'num' }, h('span', { className: 'sw-dot', style: { background: color(x, i) } }), x.d)))),
+          h('tbody', null, metrics.map(([label, f]) => h('tr', { key: label }, h('td', { className: 'kw-cell' }, label), xs.map(x => h('td', { key: x.d, className: 'num' + (x.d === OWN ? ' cur' : '') }, f(x))))))
+        ))
+      )
+    );
+  }
+
+  // =============== 4. TRAFİK KAYNAKLARI ===============
+  function KaynakTab({ rows, mode, per, openDomain }) {
+    const withCh = rows.filter(x => x.s && x.s.ch && Object.keys(x.s.ch).length);
+    const med = k => median(withCh.map(x => k === 'social' ? S.social(x) : S.ch(x, k)));
+    const own = S.own;
+    const top = [own, ...withCh.filter(x => x.d !== OWN).sort((a, b) => (V(b, 'm', META.latestMonth) || 0) - (V(a, 'm', META.latestMonth) || 0)).slice(0, 24)];
+    const stk = top.map(x => { const segs = S.CHANNELS.map(c => ({ k: c.k, label: c.label, color: c.color, v: S.ch(x, c.k) || 0 })); return { x, segs, total: segs.reduce((a, s) => a + s.v, 0) || 1, right: fmtNum(V(x, 'm', META.latestMonth)) }; });
+    const sort = useSort('v');
+    const getters = { d: x => x.d, v: x => V(x, 'm', META.latestMonth) };
+    S.CHANNELS.forEach(c => { getters[c.k] = x => S.ch(x, c.k); });
+    const kp = [['Organik arama', 'organic'], ['Direct', 'direct'], ['Ücretli arama', 'paid'], ['Sosyal (toplam)', 'social'], ['Display', 'display'], ['Referral', 'referral']];
+    const o = S.ch(own, 'organic'), mo = med('organic'), p = S.ch(own, 'paid'), mp = med('paid');
+    return h('div', null,
+      h('div', { className: 'grid grid-kpi kpi-6', style: { marginBottom: 14 } },
+        kp.map(([l, k], i) => h(Kpi, { key: k, label: l + ' payı', value: pct(k === 'social' ? S.social(own) : S.ch(own, k)), sub: 'set medyanı ' + pct(med(k)), accent: i === 0 }))),
+      o != null && mo != null && h(Insight, null,
+        SNAP_L, ' görünümünde Özdilekteyim trafiğinin ', h(B, null, pct(o)), ' kadarı organik aramadan gelirken seçili setin medyanı ', h(B, null, pct(mo)), ' seviyesindedir.',
+        p != null && mp != null && [' Ücretli arama payı ', h(B, { key: 'p' }, pct(p)), ' ile set medyanının (', pct(mp), ') ', p > mp ? 'üzerinde' : 'altında', ' yer almaktadır.']
+      ),
+      card('Kanal dağılımı', 'Özdilekteyim + ziyarete göre ilk 24 site / ' + SNAP_L,
+        h('div', null, h(Legend, { items: S.CHANNELS }), h(StackedBars, { rows: stk, onOpen: openDomain }), h(Source, null, 'Similarweb trafik kaynakları / ' + SNAP_L + ' görünümü. Sağdaki değer: ' + META.monthLabels[META.latestMonth] + ' ziyareti.')),
+        h('span', null, 'Her çubuk bir sitenin trafiğinin kanallara dağılımını gösterir. Kanal payları Similarweb tahminidir ve her ay güncellenen görünüme aittir.'),
+        { style: { margin: '14px 0 18px' } }
+      ),
+      h('div', { className: 'card flush' },
+        h('div', { className: 'card-title-row' }, h('h3', null, 'Kanal payları tablosu'), h('span', { className: 'hint' }, withCh.length + ' site / ' + SNAP_L)),
+        h('div', { className: 'tbl-wrap' }, h('table', { className: 'tbl' },
+          h('thead', null, h('tr', null,
+            h(Th, { sort, k: 'd', label: 'Site', tip: 'Alan adı.' }),
+            h(Th, { sort, k: 'v', num: true, label: 'Ziyaret', tip: META.monthLabels[META.latestMonth] + ' toplam ziyaret.' }),
+            S.CHANNELS.map(c => h(Th, { key: c.k, sort, k: c.k, num: true, label: c.label, tip: c.label + ' kanalından gelen trafiğin toplam içindeki payı / ' + SNAP_L + '.' }))
+          )),
+          h('tbody', null, sort.apply(withCh, getters).map(x => h('tr', { key: x.d, className: 'clickable' + (x.d === OWN ? ' own-row' : ''), onClick: () => openDomain(x) },
+            h('td', null, h(DomainName, { x, onOpen: openDomain })),
+            h('td', { className: 'num' }, fmtNum(V(x, 'm', META.latestMonth))),
+            S.CHANNELS.map(c => h('td', { key: c.k, className: 'num' }, pct(S.ch(x, c.k))))
+          )))
+        ))
+      )
+    );
+  }
+
+  // =============== 5. ETKİLEŞİM ===============
+  function Scatter({ pts, onOpen }) {
+    const W = 1100, H = 400, pad = { l: 54, r: 24, t: 16, b: 42 };
+    const q = (arr, f) => { const a = [...arr].sort((m, n) => m - n); return a[Math.min(a.length - 1, Math.floor(a.length * f))] || 1; };
+    // uç değerler ekseni sıkıştırmasın: eksen 97. yüzdelikte sınırlanır, taşan noktalar kenarda gösterilir
+    const xmax = q(pts.map(p => p.x), .97) * 1.1, ymax = q(pts.map(p => p.y), .97) * 1.1;
+    const vmax = Math.max(...pts.map(p => p.v || 0), 1);
+    const X = v => pad.l + Math.min(v, xmax) / xmax * (W - pad.l - pad.r), Y = v => H - pad.b - Math.min(v, ymax) / ymax * (H - pad.t - pad.b);
+    const R = v => 3 + Math.sqrt((v || 0) / vmax) * 26;
+    const ticks = n => Array.from({ length: 5 }, (_, i) => n * i / 4);
+    return h('div', { className: 'sw-scroll' }, h('svg', { viewBox: `0 0 ${W} ${H}`, style: { width: '100%', minWidth: 560, height: 'auto', display: 'block' } },
+      ticks(ymax).map((t, i) => h('g', { key: 'y' + i }, h('line', { x1: pad.l, x2: W - pad.r, y1: Y(t), y2: Y(t), stroke: 'var(--line)', strokeDasharray: i ? '2 3' : '' }), h('text', { x: pad.l - 6, y: Y(t) + 3, fontSize: 11, fill: 'var(--ink-3)', textAnchor: 'end' }, fDur(t)))),
+      ticks(xmax).map((t, i) => h('text', { key: 'x' + i, x: X(t), y: H - pad.b + 16, fontSize: 11, fill: 'var(--ink-3)', textAnchor: 'middle' }, t.toFixed(1))),
+      h('text', { x: (W + pad.l) / 2, y: H - 4, fontSize: 11, fill: 'var(--ink-2)', textAnchor: 'middle' }, 'Sayfa / ziyaret'),
+      h('text', { x: 12, y: H / 2, fontSize: 11, fill: 'var(--ink-2)', textAnchor: 'middle', transform: `rotate(-90 12 ${H / 2})` }, 'Ort. ziyaret süresi (dk:sn)'),
+      [...pts].sort((a, b) => (a.x0.d === OWN) - (b.x0.d === OWN) || (b.v || 0) - (a.v || 0)).map(p => h('circle', Object.assign({
+        key: p.x0.d, cx: X(p.x), cy: Y(p.y), r: R(p.v),
+        fill: p.x0.d === OWN ? 'var(--coral)' : p.x0.hedef ? '#4E79A7' : 'var(--ink-3)', fillOpacity: p.x0.d === OWN ? .95 : p.x0.hedef ? .7 : .28,
+        stroke: p.x0.d === OWN ? 'var(--coral-deep)' : 'var(--bg-card)', strokeWidth: 1.5, style: { cursor: 'pointer' }, onClick: () => onOpen(p.x0),
+      }, tipProps(p.x0.d, [{ label: 'Sayfa / ziyaret', value: p.x.toFixed(2) }, { label: 'Ort. süre', value: fDur(p.y) }, { label: 'Bounce Rate', value: pct(p.x0.s.bounce) }, { label: 'Ziyaret', value: fmtNum(p.v) }]))))
+    ));
+  }
+  function EtkilesimTab({ rows, openDomain }) {
+    const ws = rows.filter(x => x.s && x.s.ppv != null && x.s.dur != null);
+    const own = S.own, so = own.s || {};
+    const mb = median(ws.map(x => x.s.bounce)), mp = median(ws.map(x => x.s.ppv)), md = median(ws.map(x => x.s.dur));
+    const sort = useSort('v');
+    const getters = { d: x => x.d, v: x => V(x, 'm', META.latestMonth), bn: x => x.s.bounce, ppv: x => x.s.ppv, dur: x => x.s.dur, cat: x => x.cat };
+    const rankOf = (f, asc) => { const a = ws.map(f).filter(v => v != null).sort((p, q) => asc ? p - q : q - p); return a.indexOf(f(own)) + 1; };
+    return h('div', null,
+      h('div', { className: 'grid grid-kpi kpi-5', style: { marginBottom: 14 } },
+        h(Kpi, { label: 'Bounce Rate', value: pct(so.bounce), sub: 'set medyanı ' + pct(mb), accent: true }),
+        h(Kpi, { label: 'Sayfa / ziyaret', value: so.ppv == null ? '-' : so.ppv.toFixed(2), sub: 'set medyanı ' + (mp == null ? '-' : mp.toFixed(2)) }),
+        h(Kpi, { label: 'Ort. ziyaret süresi', value: fDur(so.dur), sub: 'set medyanı ' + fDur(md) }),
+        h(Kpi, { label: 'Sayfa / ziyaret sırası', value: rankOf(x => x.s.ppv) + ' / ' + ws.length, sub: 'seçili sette, yüksekten düşüğe' }),
+        h(Kpi, { label: 'Bounce Rate sırası', value: rankOf(x => x.s.bounce, true) + ' / ' + ws.length, sub: 'seçili sette, düşükten yükseğe' })
+      ),
+      so.ppv != null && mp != null && h(Insight, null,
+        SNAP_L, ' görünümünde Özdilekteyim ziyaret başına ', h(B, null, so.ppv.toFixed(2)), ' sayfa görüntülenirken seçili setin medyanı ', h(B, null, mp.toFixed(2)), ' seviyesindedir; Bounce Rate ', h(B, null, pct(so.bounce)), ' (set medyanı ', pct(mb), ') olarak ölçülmüştür.'
+      ),
+      card('Etkileşim haritası', 'daire büyüklüğü: ' + META.monthLabels[META.latestMonth] + ' ziyareti',
+        h('div', null,
+          h(Legend, { items: [{ label: 'Özdilekteyim', color: 'var(--coral)' }, { label: 'Hedef rakip', color: '#4E79A7' }, { label: 'Diğer siteler', color: 'var(--ink-3)' }] }),
+          h(Scatter, { pts: ws.map(x => ({ x0: x, x: x.s.ppv, y: x.s.dur, v: V(x, 'm', META.latestMonth) })), onOpen: openDomain }),
+          h(Source, null, 'Similarweb etkileşim metrikleri / ' + SNAP_L)),
+        h('span', null, 'Yatay eksen ziyaret başına görüntülenen sayfa sayısını, dikey eksen ortalama ziyaret süresini gösterir. Sağ üst bölge, her iki metrikte de yüksek değerlere sahip siteleri barındırır. Eksenler 97. yüzdelikte sınırlanmıştır; bu sınırı aşan siteler grafiğin kenarında gösterilir, gerçek değerleri balonda yer alır.'),
+        { style: { margin: '14px 0 18px' } }
+      ),
+      h('div', { className: 'card flush' },
+        h('div', { className: 'card-title-row' }, h('h3', null, 'Etkileşim metrikleri'), h('span', { className: 'hint' }, ws.length + ' site / ' + SNAP_L)),
+        h('div', { className: 'tbl-wrap' }, h('table', { className: 'tbl' },
+          h('thead', null, h('tr', null,
+            h(Th, { sort, k: 'd', label: 'Site', tip: 'Alan adı.' }), h(Th, { sort, k: 'cat', label: 'Kategori', tip: 'Takip dosyasındaki kategori etiketi.' }),
+            h(Th, { sort, k: 'v', num: true, label: 'Ziyaret', tip: META.monthLabels[META.latestMonth] + ' toplam ziyaret.' }),
+            h(Th, { sort, k: 'bn', num: true, label: 'Bounce Rate', tip: 'Tek sayfa görüntüleyip ayrılan ziyaretlerin oranı / ' + SNAP_L + '.' }),
+            h(Th, { sort, k: 'ppv', num: true, label: 'Sayfa / ziyaret', tip: 'Ziyaret başına görüntülenen ortalama sayfa sayısı / ' + SNAP_L + '.' }),
+            h(Th, { sort, k: 'dur', num: true, label: 'Ort. süre', tip: 'Ortalama ziyaret süresi (dk:sn) / ' + SNAP_L + '.' })
+          )),
+          h('tbody', null, sort.apply(ws, getters).map(x => h('tr', { key: x.d, className: 'clickable' + (x.d === OWN ? ' own-row' : ''), onClick: () => openDomain(x) },
+            h('td', null, h(DomainName, { x, onOpen: openDomain })), h('td', { className: 'cat-cell' }, x.cat),
+            h('td', { className: 'num' }, fmtNum(V(x, 'm', META.latestMonth))),
+            h('td', { className: 'num' }, pct(x.s.bounce)), h('td', { className: 'num' }, x.s.ppv.toFixed(2)), h('td', { className: 'num' }, fDur(x.s.dur))
+          )))
+        ))
+      )
+    );
+  }
+
+  // =============== 6. AI TRAFİĞİ ===============
+  function AiTab({ rows, openDomain }) {
+    const ws = rows.filter(x => x.s && S.ch(x, 'ai') != null);
+    const own = S.own, so = own.s || {};
+    const medAi = median(ws.map(x => S.ch(x, 'ai')));
+    const totAi = ws.reduce((a, x) => a + (x.s.aiVisits || 0), 0);
+    const big = ws.filter(x => (V(x, 'm', META.latestMonth) || 0) >= 100000 || x.d === OWN);
+    const top = [...big].sort((a, b) => S.ch(b, 'ai') - S.ch(a, 'ai')).slice(0, 15);
+    if (!top.includes(own) && so.ch) top.push(own);
+    const maxAi = Math.max(...top.map(x => S.ch(x, 'ai')), 0.0001);
+    const mix = Object.entries(so.aiMix || {}).map(([k, v]) => ({ label: S.AI_NAMES[k] || k, value: v, color: S.AI_COLORS[k] || '#888' }));
+    const mixSum = mix.reduce((a, m) => a + m.value, 0);
+    if (mix.length && mixSum < 99.5) mix.push({ label: 'Diğer asistanlar', value: 100 - mixSum, color: '#B8B8B8' });
+    const sort = useSort('ai');
+    const getters = { d: x => x.d, v: x => V(x, 'm', META.latestMonth), ai: x => S.ch(x, 'ai'), av: x => x.s.aiVisits };
+    Object.keys(S.AI_NAMES).forEach(k => { getters[k] = x => (x.s.aiMix || {})[k]; });
+    const ownPos = [...big].sort((a, b) => S.ch(b, 'ai') - S.ch(a, 'ai')).indexOf(own) + 1;
+    return h('div', null,
+      h('div', { className: 'grid grid-kpi kpi-5', style: { marginBottom: 14 } },
+        h(Kpi, { label: 'AI trafik payı', value: pct(S.ch(own, 'ai'), 2), sub: 'set medyanı ' + pct(medAi, 2), accent: true }),
+        h(Kpi, { label: 'AI kaynaklı ziyaret', value: fmtNum(so.aiVisits), sub: 'tahmini / ' + SNAP_L }),
+        h(Kpi, { label: 'Setteki sıra', value: ownPos ? ownPos + ' / ' + big.length : '-', sub: 'AI payına göre, 100K+ ziyaret' }),
+        h(Kpi, { label: 'Set toplam AI ziyareti', value: fmtNum(totAi), sub: ws.length + ' site / ' + SNAP_L }),
+        h(Kpi, { label: 'En yüksek paylı asistan', value: mix.length ? mix.slice().sort((a, b) => b.value - a.value)[0].label : '-', sub: 'Özdilekteyim AI trafiğinde' })
+      ),
+      S.ch(own, 'ai') != null && h(Insight, null,
+        SNAP_L, ' görünümünde Özdilekteyim trafiğinin ', h(B, null, pct(S.ch(own, 'ai'), 2)), ' kadarı AI asistanlarından gelmektedir (tahmini ', h(B, null, fmtNum(so.aiVisits)), ' ziyaret); seçili setin medyanı ', h(B, null, pct(medAi, 2)), ' seviyesindedir.'
+      ),
+      h('div', { className: 'grid grid-main', style: { margin: '14px 0 18px' } },
+        card('AI trafik payı en yüksek siteler', '100K+ ziyaretli siteler / ' + SNAP_L,
+          h('div', null,
+            h('div', { className: 'rank-list' }, top.map(x => h('div', Object.assign({ key: x.d, className: 'rank-row' + (x.d === OWN ? ' own' : '') }, tipProps(x.d, [{ label: 'AI payı', value: pct(S.ch(x, 'ai'), 2) }, { label: 'AI ziyareti (tahmini)', value: fmtNum(x.s.aiVisits) }])),
+              h('div', { className: 'rank-label' }, h(DomainName, { x, onOpen: openDomain, link: false })),
+              h(Bar, { v: S.ch(x, 'ai'), max: maxAi, color: x.d === OWN ? 'var(--coral)' : 'var(--teal-soft)' }),
+              h('div', { className: 'rank-val num' }, pct(S.ch(x, 'ai'), 2))))),
+            h(Source, null, 'Similarweb AI trafik tahmini / ' + SNAP_L)),
+          h('span', null, 'ChatGPT, Gemini, Perplexity, Claude ve Copilot gibi AI asistanlarından gelen ziyaretlerin toplam trafik içindeki payı. Değerler Similarweb tahminidir; küçük hacimlerde yön gösterici olarak değerlendirilebilir.')
+        ),
+        card('Özdilekteyim: asistan dağılımı', SNAP_L,
+          mix.length ? h('div', { className: 'donut-wrap' }, h(Donut, { data: mix, size: 190 }), h(Legend, { items: mix.map(m => ({ label: m.label + ' %' + m.value.toFixed(1), color: m.color })) }))
+            : h(EmptyState, { title: 'Asistan dağılımı bulunmuyor' }))
+      ),
+      h('div', { className: 'card flush' },
+        h('div', { className: 'card-title-row' }, h('h3', null, 'AI trafiği tablosu'), h('span', { className: 'hint' }, ws.length + ' site / ' + SNAP_L)),
+        h('div', { className: 'tbl-wrap' }, h('table', { className: 'tbl' },
+          h('thead', null, h('tr', null,
+            h(Th, { sort, k: 'd', label: 'Site', tip: 'Alan adı.' }),
+            h(Th, { sort, k: 'v', num: true, label: 'Ziyaret', tip: META.monthLabels[META.latestMonth] + ' toplam ziyaret.' }),
+            h(Th, { sort, k: 'ai', num: true, label: 'AI payı', tip: 'AI asistanlarından gelen trafiğin toplam içindeki payı / ' + SNAP_L + '.' }),
+            h(Th, { sort, k: 'av', num: true, label: 'AI ziyareti', tip: 'AI asistanlarından gelen tahmini ziyaret / ' + SNAP_L + '.' }),
+            Object.entries(S.AI_NAMES).map(([k, l]) => h(Th, { key: k, sort, k, num: true, label: l, tip: l + ' asistanının sitenin AI trafiği içindeki payı / ' + SNAP_L + '.' }))
+          )),
+          h('tbody', null, sort.apply(ws, getters).map(x => h('tr', { key: x.d, className: 'clickable' + (x.d === OWN ? ' own-row' : ''), onClick: () => openDomain(x) },
+            h('td', null, h(DomainName, { x, onOpen: openDomain })),
+            h('td', { className: 'num' }, fmtNum(V(x, 'm', META.latestMonth))),
+            h('td', { className: 'num' }, pct(S.ch(x, 'ai'), 2)),
+            h('td', { className: 'num' }, fmtNum(x.s.aiVisits)),
+            Object.keys(S.AI_NAMES).map(k => h('td', { key: k, className: 'num' }, (x.s.aiMix || {})[k] == null ? '-' : '%' + x.s.aiMix[k].toFixed(1)))
+          )))
+        ))
+      )
+    );
+  }
+
+  // =============== 7. KİTLE ===============
+  function KitleTab({ rows, openDomain, focus, setFocus }) {
+    const ws = rows.filter(x => x.s && x.s.gender);
+    const x = byD.get(focus) || S.own, sx = x.s || {};
+    const ages = (S.own.s && S.own.s.age || []).map(a => a.a);
+    const avgAge = ages.map(a => median(ws.map(w => (w.s.age.find(g => g.a === a) || {}).s)));
+    const medF = median(ws.map(w => w.s.gender.f));
+    const amax = Math.max(...(sx.age || []).map(a => a.s), ...avgAge.filter(v => v != null), 0.01);
+    const dom = w => { const a = [...(w.s.age || [])].sort((p, q) => q.s - p.s)[0]; return a ? a.a : null; };
+    const sort = useSort('v');
+    const getters = { d: w => w.d, v: w => V(w, 'm', META.latestMonth), f: w => w.s.gender.f, m: w => w.s.gender.m, age: w => dom(w), tr: w => w.tr };
+    const opts = D.domains.filter(w => w.s && w.s.gender).map(w => ({ value: w.d, label: w.d }));
+    return h('div', null,
+      h('div', { className: 'card', style: { marginBottom: 16 } }, h('div', { className: 'sw-toolbar' },
+        h('strong', null, 'İncelenen site'), h(Select, { value: x.d, onChange: setFocus, options: opts, label: 'Site seçimi', style: { minWidth: 220 } }),
+        h('span', { className: 'txt-3', style: { fontSize: 12 } }, 'Karşılaştırma: seçili setin medyanı (' + ws.length + ' site) / ' + SNAP_L))),
+      h('div', { className: 'grid grid-3', style: { marginBottom: 18 } },
+        card('Cinsiyet dağılımı', x.d,
+          sx.gender ? h('div', null,
+            h('div', { className: 'stk-bar tall' },
+              h('div', Object.assign({ className: 'stk-seg', style: { width: sx.gender.f * 100 + '%', background: '#E85F36' } }, tipProps(x.d, [{ label: 'Kadın', value: pct(sx.gender.f) }])), 'Kadın ' + pct(sx.gender.f, 0)),
+              h('div', Object.assign({ className: 'stk-seg', style: { width: sx.gender.m * 100 + '%', background: '#10332F' } }, tipProps(x.d, [{ label: 'Erkek', value: pct(sx.gender.m) }])), 'Erkek ' + pct(sx.gender.m, 0))),
+            h('div', { className: 'sw-note', style: { marginTop: 12 } }, 'Seçili set medyanı: kadın ', pct(medF), ' / erkek ', pct(medF == null ? null : 1 - medF)),
+            h(Source, null, 'Similarweb kitle tahmini / ' + SNAP_L)) : h(EmptyState, { title: 'Kitle verisi bulunmuyor' })),
+        card('Yaş dağılımı', 'site ve set medyanı',
+          (sx.age || []).length ? h('div', null,
+            h(Legend, { items: [{ label: x.d, color: 'var(--coral)' }, { label: 'Set medyanı', color: 'var(--ink-3)' }] }),
+            h('div', { className: 'age-list' }, sx.age.map((a, i) => h('div', Object.assign({ key: a.a, className: 'age-row' }, tipProps(a.a + ' yaş', [{ label: x.d, value: pct(a.s), color: '#FF7B52' }, { label: 'Set medyanı', value: pct(avgAge[i]), color: '#8A8A8A' }])),
+              h('div', { className: 'age-l' }, a.a),
+              h('div', { className: 'age-b' }, h(Bar, { v: a.s, max: amax, color: 'var(--coral)' }), h(Bar, { v: avgAge[i], max: amax, color: 'var(--ink-3)' })),
+              h('div', { className: 'age-v num' }, pct(a.s, 0)))))) : h(EmptyState, { title: 'Yaş verisi bulunmuyor' })),
+        card('Ülke dağılımı', 'ilk 5 ülke',
+          (sx.geo || []).length ? h('div', { className: 'rank-list' }, sx.geo.map(g => h('div', { key: g.c, className: 'rank-row' },
+            h('div', { className: 'rank-label' }, cName(g.c)), h(Bar, { v: g.s, max: 1, color: g.c === 'TR' ? 'var(--coral)' : 'var(--teal-soft)' }), h('div', { className: 'rank-val num' }, pct(g.s))))) : h(EmptyState, { title: 'Ülke verisi bulunmuyor' }))
+      ),
+      h('div', { className: 'card flush' },
+        h('div', { className: 'card-title-row' }, h('h3', null, 'Kitle tablosu'), h('span', { className: 'hint' }, ws.length + ' site / ' + SNAP_L)),
+        h('div', { className: 'tbl-wrap' }, h('table', { className: 'tbl' },
+          h('thead', null, h('tr', null,
+            h(Th, { sort, k: 'd', label: 'Site', tip: 'Alan adı. Satıra tıklandığında üstteki grafikler bu siteye göre güncellenir.' }),
+            h(Th, { sort, k: 'v', num: true, label: 'Ziyaret', tip: META.monthLabels[META.latestMonth] + ' toplam ziyaret.' }),
+            h(Th, { sort, k: 'f', num: true, label: 'Kadın', tip: 'Kadın ziyaretçi payı (Similarweb tahmini) / ' + SNAP_L + '.' }),
+            h(Th, { sort, k: 'm', num: true, label: 'Erkek', tip: 'Erkek ziyaretçi payı (Similarweb tahmini) / ' + SNAP_L + '.' }),
+            h(Th, { sort, k: 'age', label: 'En büyük yaş grubu', tip: 'Ziyaretçiler içinde en yüksek paya sahip yaş grubu / ' + SNAP_L + '.' }),
+            h(Th, { sort, k: 'tr', num: true, label: 'TR payı', tip: 'Ziyaretlerin Türkiye kaynaklı payı / ' + SNAP_L + '.' }),
+            h('th', { title: 'Similarweb ülke sıralamasının hesaplandığı ülke.' }, h('span', { className: 'q' }, 'Sıralama ülkesi'))
+          )),
+          h('tbody', null, sort.apply(ws, getters).map(w => h('tr', { key: w.d, className: 'clickable' + (w.d === OWN ? ' own-row' : '') + (w.d === x.d ? ' sel-row' : ''), onClick: () => { setFocus(w.d); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+            h('td', null, h(DomainName, { x: w, onOpen: openDomain })),
+            h('td', { className: 'num' }, fmtNum(V(w, 'm', META.latestMonth))),
+            h('td', { className: 'num' }, pct(w.s.gender.f)), h('td', { className: 'num' }, pct(w.s.gender.m)),
+            h('td', null, dom(w) || '-'), h('td', { className: 'num' }, trTxt(w)), h('td', null, cName(w.s.rankCc))
+          )))
+        ))
+      )
+    );
+  }
+
+  // =============== 8. KEYWORD & BENZER SİTELER ===============
+  function KesifTab({ rows, openDomain, focus, setFocus }) {
+    const x = byD.get(focus) || S.own, sx = x.s || {};
+    const opts = D.domains.filter(w => w.s).map(w => ({ value: w.d, label: w.d }));
+    const cand = React.useMemo(() => {
+      const m = new Map();
+      rows.forEach(w => (w.s && w.s.sim || []).forEach(s => {
+        if (!s.d || byD.has(s.d)) return;
+        const e = m.get(s.d) || { d: s.d, n: 0, v: s.v, r: s.r, src: [] };
+        e.n++; e.v = Math.max(e.v || 0, s.v || 0); if (e.src.length < 4) e.src.push(w.d);
+        m.set(s.d, e);
+      }));
+      return [...m.values()].filter(e => (e.v || 0) >= 50000).sort((a, b) => b.n - a.n || (b.v || 0) - (a.v || 0)).slice(0, 60);
+    }, [rows]);
+    const smax = Math.max(...(sx.soc || []).map(s => s.s), 0.01);
+    return h('div', null,
+      h('div', { className: 'card', style: { marginBottom: 16 } }, h('div', { className: 'sw-toolbar' },
+        h('strong', null, 'İncelenen site'), h(Select, { value: x.d, onChange: setFocus, options: opts, label: 'Site seçimi', style: { minWidth: 220 } }),
+        h('span', { className: 'txt-3', style: { fontSize: 12 } }, SNAP_L + ' görünümü'))),
+      h('div', { className: 'grid grid-2', style: { marginBottom: 18 } },
+        h('div', { className: 'card flush' },
+          h('div', { className: 'card-title-row' }, h('h3', null, 'Öne çıkan organik keyword\'ler'), h('span', { className: 'hint' }, x.d)),
+          (sx.kw || []).length ? h('table', { className: 'tbl' },
+            h('thead', null, h('tr', null,
+              h('th', { title: 'Siteye en çok organik trafik getiren arama ifadesi (Similarweb).' }, h('span', { className: 'q' }, 'Keyword')),
+              h('th', { className: 'num', title: 'İfadenin aylık ortalama arama hacmi (Similarweb).' }, h('span', { className: 'q' }, 'Arama hacmi')),
+              h('th', { className: 'num', title: 'İfadeden siteye gelen tahmini ziyaret (Similarweb).' }, h('span', { className: 'q' }, 'Tahmini ziyaret')),
+              h('th', { className: 'num', title: 'İfadenin ortalama tıklama başı maliyeti, USD (Similarweb).' }, h('span', { className: 'q' }, 'CPC ($)')))),
+            h('tbody', null, sx.kw.map(k => h('tr', { key: k.k }, h('td', { className: 'kw-cell' }, k.k), h('td', { className: 'num' }, fmtNum(k.vol)), h('td', { className: 'num' }, fmtNum(k.val)), h('td', { className: 'num' }, k.cpc == null ? '-' : k.cpc.toFixed(2)))))
+          ) : h('div', { className: 'card-body' }, h(EmptyState, { title: 'Keyword verisi bulunmuyor' })),
+          h('div', { className: 'card-body' }, h(Source, null, 'Similarweb / ' + SNAP_L + ' | site başına ilk 5 ifade'))
+        ),
+        card('Sosyal ağ dağılımı', x.d + ' / sosyal trafik içindeki pay',
+          (sx.soc || []).length ? h('div', null, h('div', { className: 'rank-list' }, sx.soc.map(s => h('div', { key: s.n, className: 'rank-row' },
+            h('div', { className: 'rank-label' }, s.n), h(Bar, { v: s.s, max: smax, color: 'var(--teal-soft)' }), h('div', { className: 'rank-val num' }, pct(s.s))))),
+            (sx.ref || []).length > 0 && h('div', { style: { marginTop: 16 } }, h('div', { className: 'sw-sub' }, 'Görünen referral kaynakları'),
+              h('div', { className: 'chips-row' }, sx.ref.map(r => h('a', { key: r.d, className: 'tag link', href: 'https://' + r.d, target: '_blank', rel: 'noopener' }, r.d + ' ' + pct(r.s))))),
+            h(Source, null, 'Similarweb / ' + SNAP_L)) : h(EmptyState, { title: 'Sosyal ağ verisi bulunmuyor' }))
+      ),
+      h('div', { className: 'grid grid-2' },
+        h('div', { className: 'card flush' },
+          h('div', { className: 'card-title-row' }, h('h3', null, 'Benzer siteler'), h('span', { className: 'hint' }, x.d)),
+          (sx.sim || []).length ? h('div', { className: 'tbl-wrap', style: { maxHeight: 460 } }, h('table', { className: 'tbl' },
+            h('thead', null, h('tr', null,
+              h('th', { title: 'Similarweb\'in kitle ve içerik benzerliğine göre eşleştirdiği site.' }, h('span', { className: 'q' }, 'Site')),
+              h('th', { className: 'num', title: 'Benzerlik skoru (0-1); 1\'e yaklaştıkça benzerlik artar.' }, h('span', { className: 'q' }, 'Benzerlik')),
+              h('th', { className: 'num', title: 'Benzer sitenin aylık ziyareti (Similarweb).' }, h('span', { className: 'q' }, 'Aylık ziyaret')),
+              h('th', { title: 'Site takip listesinde yer alıyor mu?' }, h('span', { className: 'q' }, 'Takip listesi')))),
+            h('tbody', null, sx.sim.map(s => h('tr', { key: s.d, className: byD.has(s.d) ? 'clickable' : '', onClick: byD.has(s.d) ? () => openDomain(byD.get(s.d)) : undefined },
+              h('td', null, h('a', { className: 'u', href: 'https://' + s.d, target: '_blank', rel: 'noopener', onClick: e => e.stopPropagation() }, s.d)),
+              h('td', { className: 'num' }, s.aff == null ? '-' : s.aff.toFixed(2)), h('td', { className: 'num' }, fmtNum(s.v)),
+              h('td', null, byD.has(s.d) ? h('span', { className: 'pill pos' }, 'Listede') : h('span', { className: 'pill neu' }, 'Listede yok')))))
+          )) : h('div', { className: 'card-body' }, h(EmptyState, { title: 'Benzer site verisi bulunmuyor' }))
+        ),
+        h('div', { className: 'card flush' },
+          h('div', { className: 'card-title-row' }, h('h3', null, 'Takip listesinde olmayan benzer siteler',
+            h(InfoIcon, { title: 'Takip listesinde olmayan benzer siteler' }, 'Seçili setteki sitelerin benzer site listelerinde geçen, ancak takip listesinde bulunmayan alan adları. Birden çok site için benzer görünen alan adları listeye eklenmek üzere değerlendirilebilir.')),
+            h('span', { className: 'hint' }, 'seçili set / 50K+ ziyaret')),
+          cand.length ? h('div', { className: 'tbl-wrap', style: { maxHeight: 460 } }, h('table', { className: 'tbl' },
+            h('thead', null, h('tr', null,
+              h('th', { title: 'Takip listesinde bulunmayan benzer site.' }, h('span', { className: 'q' }, 'Site')),
+              h('th', { className: 'num', title: 'Seçili setteki kaç sitenin benzer site listesinde geçtiği.' }, h('span', { className: 'q' }, 'Geçtiği site')),
+              h('th', { className: 'num', title: 'Aylık ziyaret (Similarweb).' }, h('span', { className: 'q' }, 'Aylık ziyaret')),
+              h('th', { title: 'Bu alan adını benzer site olarak listeleyen sitelerden örnekler.' }, h('span', { className: 'q' }, 'Örnek eşleşmeler')))),
+            h('tbody', null, cand.map(e => h('tr', { key: e.d },
+              h('td', null, h('a', { className: 'u', href: 'https://' + e.d, target: '_blank', rel: 'noopener' }, e.d)),
+              h('td', { className: 'num' }, e.n), h('td', { className: 'num' }, fmtNum(e.v)), h('td', { className: 'cat-cell' }, e.src.join(', ')))))
+          )) : h('div', { className: 'card-body' }, h(EmptyState, { title: 'Aday site bulunmuyor' }))
+        )
+      )
+    );
+  }
+
+  // =============== 9. YÖNTEM ===============
+  function YontemTab() {
+    const noData = D.domains.filter(x => !Object.keys(x.m).length || !x.s).map(x => x.d);
+    const global = D.domains.filter(x => x.s && x.tr != null && x.tr < 0.5).map(x => x.d + (x.tr === 0 ? ' (Türkiye ilk 5 ülke arasında değil)' : ' (TR payı ' + pct(x.tr, 0) + ')'));
+    const item = (t, c) => h('div', { className: 'yt-item' }, h('h4', null, t), h('p', null, c));
+    return h('div', { className: 'card yontem' },
+      h('div', { className: 'card-header' }, h('h3', null, 'Yöntem ve notlar'), h('div', { className: 'hint' }, 'Son güncelleme: ' + META.updatedAt.split('-').reverse().join('.'))),
+      item('Veri kaynağı', 'Tüm metrikler Similarweb tahminleridir. Ziyaret, masaüstü ve mobil web toplam ziyaretini ifade eder; uygulama trafiğini kapsamaz. Değerler sitelerin kendi analitik ölçümleriyle birebir örtüşmeyebilir, siteler arası kıyas ve yön takibi için kullanılabilir.'),
+      item('Ülke sıralaması', 'Similarweb ülke sıralaması, sitenin en çok trafik aldığı ülkedeki sırasını gösterir. Takip listesindeki sitelerin büyük bölümünde bu ülke Türkiye\'dir. Yurt dışı ağırlıklı alan adlarında sıralama ilgili ülkeye aittir ve ziyaret tüm ülkeleri kapsar: ' + (global.join(', ') || '-') + '.'),
+      item('Aylık ve 3 aylık görünüm', 'Aylık görünüm her ayın toplam ziyaretini gösterir. 3 aylık görünüm May-Tem, Ağu-Eki, Kas-Oca ve Şub-Nis pencerelerinin toplam ziyaretini verir; pencere tamamlanmadığında son 3 ay ayrıca gösterilir. Değişim, bir önceki ay ya da bir önceki 3 aylık pencereye göre; YoY, geçen yılın aynı dönemine göre hesaplanır.'),
+      item('Geçmiş dönemler', 'Kas 2025 ve Ağu 2026 aylık değerleri ile May-Tem 2025, Ağu-Eki 2025 ve May-Tem 2026 3 aylık değerleri ekibin takip dosyasından alınmıştır. Eyl 2026 ve sonrası doğrudan Similarweb\'den gelmektedir. May-Tem 2026 kolonunda "~" işaretli değerler takip dosyasında aylık seviyede girildiği için 3 ile çarpılarak tahmin edilmiş, "*" işaretli değerler 3 aylık toplam kabul edilmiştir.'),
+      item('Kanal, etkileşim, AI ve kitle metrikleri', 'Trafik kaynakları, Bounce Rate, sayfa / ziyaret, ziyaret süresi, AI trafik payı, kitle ve keyword verileri ' + SNAP_L + ' görünümüne aittir. Her aylık güncellemede yeni görünüm depoya eklenir; bu metriklerin aylık değişimi ikinci görünümden itibaren izlenebilir.'),
+      item('Setler ve filtreler', 'Medyan ve sıra hesapları, üstteki filtrelerle seçilen site setine göre anlık olarak yeniden hesaplanır. Özdilekteyim her zaman sette tutulur. Kategori, pazaryeri ve iş modeli etiketleri takip dosyasından gelmektedir.'),
+      item('Güncelleme', 'Veriler her ay Similarweb\'in bir önceki aya ait değerleri yayımlamasının ardından otomatik olarak güncellenir; son 3 ayın değerleri her güncellemede yenilenir.'),
+      noData.length > 0 && item('Similarweb verisi bulunmayan siteler', noData.join(', '))
+    );
+  }
+
+  // =============== SİTE DETAYI (modal) ===============
+  function DomainModal({ x, mode, per, onClose }) {
+    const P = S.periods(mode), sx = x.s || {};
+    const segs = S.CHANNELS.map(c => ({ k: c.k, label: c.label, color: c.color, v: S.ch(x, c.k) || 0 }));
+    const total = segs.reduce((a, s) => a + s.v, 0) || 1;
+    return h(Modal, { onClose },
+      h('div', { className: 'dm' },
+        h('div', { className: 'dm-head' }, h('h2', null, x.d), h('a', { className: 'u', href: 'https://' + x.d, target: '_blank', rel: 'noopener' }, 'Siteyi aç ↗'),
+          h('div', { className: 'dm-tags' }, h('span', { className: 'tag' }, x.cat), x.model && h('span', { className: 'tag' }, x.model), x.mp && h('span', { className: 'tag' }, 'Pazaryeri'), x.hedef && h('span', { className: 'tag' }, 'Hedef rakip'), x.grup && h('span', { className: 'tag' }, x.grup))),
+        h('div', { className: 'grid grid-kpi kpi-5', style: { margin: '12px 0' } },
+          h(Kpi, { label: 'Ziyaret / ' + S.pLabel(mode, per), value: fmtNum(V(x, mode, per)), chip: chg(x, mode, per, 'prev') != null ? fmtPct(chg(x, mode, per, 'prev')) : null, chipClass: S.cls(chg(x, mode, per, 'prev')), sub: 'önceki döneme göre' }),
+          h(Kpi, { label: 'YoY', value: chg(x, mode, per, 'yoy') != null ? fmtPct(chg(x, mode, per, 'yoy')) : '-', sub: S.pLabel(mode, S.yoyK(mode, per)) }),
+          h(Kpi, { label: 'Ülke sıralaması', value: fRank(RK(x, mode, per)), sub: cName(sx.rankCc) }),
+          h(Kpi, { label: 'Bounce Rate', value: pct(sx.bounce), sub: SNAP_L }),
+          h(Kpi, { label: 'Ort. süre', value: fDur(sx.dur), sub: (sx.ppv == null ? '-' : sx.ppv.toFixed(2)) + ' sayfa / ziyaret' })),
+        h(LineChart, { height: 200, labels: P.map(p => S.pLabel(mode, p.k)), series: [{ name: x.d, color: 'var(--coral)', values: P.map(p => V(x, mode, p.k)) }] }),
+        sx.ch && h('div', { style: { marginTop: 12 } }, h('div', { className: 'sw-sub' }, 'Kanal dağılımı / ' + SNAP_L),
+          h('div', { className: 'stk-bar tall' }, segs.filter(s => s.v > 0).map(s => h('div', Object.assign({ key: s.k, className: 'stk-seg', style: { width: s.v / total * 100 + '%', background: s.color } }, tipProps(s.label, [{ label: 'Pay', value: pct(s.v) }])), s.v / total > 0.09 ? Math.round(s.v * 100) : ''))),
+          h(Legend, { items: segs.filter(s => s.v > 0.005).map(s => ({ label: s.label + ' ' + pct(s.v, 0), color: s.color })) })),
+        (sx.kw || []).length > 0 && h('div', { style: { marginTop: 8 } }, h('div', { className: 'sw-sub' }, 'Öne çıkan keyword\'ler'),
+          h('div', { className: 'chips-row' }, sx.kw.map(k => h('span', { key: k.k, className: 'tag' }, k.k + ' / ' + fmtNum(k.vol))))),
+        h(Source, null, SRC + ' | ' + SNAP_L + ' görünümü')
+      ));
+  }
+
+  return { OzetTab, TrafikTab, KarsilastirmaTab, KaynakTab, EtkilesimTab, AiTab, KitleTab, KesifTab, YontemTab, DomainModal };
+})();
