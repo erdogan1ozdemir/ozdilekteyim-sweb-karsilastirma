@@ -31,7 +31,24 @@
   ];
   const lastQ = (META.quarters.filter(q => q.kind !== 'roll').pop() || META.quarters[META.quarters.length - 1]).k;   // varsayılan: tamamlanan son hizalı pencere
   const LAST_SNAP = META.snapMonths[META.snapMonths.length - 1];
-  const DEF = { tab: 'ozet', mode: 'm', perM: META.latestMonth, perQ: lastQ, snap: LAST_SNAP, grp: [], cat: [], model: [], mp: '', size: '' };
+  // sel: Karşılaştırma sekmesindeki siteler / focus: incelenen site / vs: yan yana karşılaştırılan site (hepsi paylaşım bağlantısında taşınır)
+  const DEF = { tab: 'ozet', mode: 'm', perM: META.latestMonth, perQ: lastQ, snap: LAST_SNAP, grp: [], cat: [], model: [], mp: '', size: '',
+    sel: S.nearest(D.domains.filter(x => x.yakin), 7), focus: OWN, vs: '' };
+  const arr = v => Array.isArray(v) ? v : [];
+  function norm(s) {   // bağlantıdan gelen durumu doğrula; tanınmayan değerler varsayılana döner
+    s = Object.assign({}, DEF, s);
+    if (!META.months.includes(s.perM)) s.perM = DEF.perM;
+    if (!META.quarters.some(q => q.k === s.perQ)) s.perQ = DEF.perQ;
+    if (!TAB_DEFS.some(t => t.id === s.tab)) s.tab = 'ozet';
+    if (!META.snapMonths.includes(s.snap)) s.snap = DEF.snap;
+    if (s.mode !== 'q') s.mode = 'm';
+    ['grp', 'cat', 'model'].forEach(k => { s[k] = arr(s[k]); });
+    s.sel = arr(s.sel).filter(d => S.byD.has(d)).slice(0, 10);
+    if (!S.byD.has(s.focus)) s.focus = OWN;
+    if (!S.byD.has(s.vs) || s.vs === s.focus) s.vs = '';
+    if (!SIZES.some(z => z.value === s.size)) s.size = '';
+    return s;
+  }
 
   function readHash() {
     try {
@@ -52,20 +69,15 @@
   }
 
   function App() {
-    const init = React.useMemo(() => Object.assign({}, DEF, { tab: LS.get('tab', 'ozet') }, readHash()), []);
-    const [st, setSt] = React.useState(() => {
-      const s = Object.assign({}, init);
-      if (!META.months.includes(s.perM)) s.perM = DEF.perM;
-      if (!META.quarters.some(q => q.k === s.perQ)) s.perQ = DEF.perQ;
-      if (!TAB_DEFS.some(t => t.id === s.tab)) s.tab = 'ozet';
-      if (!META.snapMonths.includes(s.snap)) s.snap = DEF.snap;
-      return s;
-    });
+    const [st, setSt] = React.useState(() => norm(Object.assign({ tab: LS.get('tab', 'ozet') }, readHash())));
     const up = patch => setSt(p => Object.assign({}, p, patch));
     const [theme, setTheme] = React.useState(() => LS.get('theme', '') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
     const [modal, setModal] = React.useState(null);
-    const [sel, setSel] = React.useState(() => S.nearest(D.domains.filter(x => x.yakin), 7));
-    const [focus, setFocus] = React.useState(OWN);
+    const sel = st.sel, focus = st.focus, vs = st.vs;
+    const setSel = v => up({ sel: v.slice(0, 10) });
+    // incelenen site değişince karşılaştırılan siteyle çakışma engellenir; ikinci değer verilirse (yer değiştirme) o site karşılaştırılan olur
+    const setFocus = (d, nv) => setSt(p => Object.assign({}, p, { focus: d, vs: nv !== undefined ? nv : (p.vs === d ? '' : p.vs) }));
+    const setVs = d => up({ vs: d === st.focus ? '' : d });
     const [copied, setCopied] = React.useState(false);
     const [scrolled, setScrolled] = React.useState(false);
     const [snapV, setSnapV] = React.useState(0);          // görünüm ayı değişince yeniden çizim
@@ -95,7 +107,7 @@
     React.useEffect(() => { writeHash(st); LS.set('tab', st.tab); }, [st]);
     React.useEffect(() => { S.tipHide(); }, [st.tab]);   // sekme değişince açık kalan balonu kapat
     React.useEffect(() => {
-      const f = () => { const hs = readHash(); if (hs.tab) setSt(p => Object.assign({}, DEF, { tab: p.tab }, hs)); };
+      const f = () => { const hs = readHash(); if (hs.tab) setSt(p => norm(Object.assign({ tab: p.tab }, hs))); };
       window.addEventListener('hashchange', f);
       return () => window.removeEventListener('hashchange', f);
     }, []);
@@ -127,8 +139,9 @@
       try { navigator.clipboard.writeText(location.href).then(done, done); } catch (e) { done(); }
     };
     const setTab = id => { up({ tab: id }); window.scrollTo({ top: 0 }); };
+    const go = (id, patch) => { setModal(null); up(Object.assign({ tab: id }, patch || {})); window.scrollTo({ top: 0 }); };   // sekmeler arası geçiş
 
-    const props = { rows, mode, per, openDomain };
+    const props = { rows, mode, per, openDomain, go, focus, setFocus, vs, setVs };
     let body;
     switch (st.tab) {
       case 'trafik': body = h(T.TrafikTab, props); break;
@@ -136,8 +149,8 @@
       case 'kaynak': body = h(T.KaynakTab, props); break;
       case 'etkilesim': body = h(T.EtkilesimTab, props); break;
       case 'ai': body = h(T.AiTab, props); break;
-      case 'kitle': body = h(T.KitleTab, Object.assign({ focus, setFocus }, props)); break;
-      case 'kesif': body = h(T.KesifTab, Object.assign({ focus, setFocus }, props)); break;
+      case 'kitle': body = h(T.KitleTab, props); break;
+      case 'kesif': body = h(T.KesifTab, props); break;
       default: body = h(T.OzetTab, props);
     }
     const chips = [
@@ -183,7 +196,7 @@
           h(MultiSelect, { label: 'Kategori', options: CATS, selected: st.cat, onChange: v => up({ cat: v }), width: 190 }),
           h(MultiSelect, { label: 'İş modeli', options: MODELS, selected: st.model, onChange: v => up({ model: v }), width: 170 }),
           h(S.SearchSelect, { value: st.mp, onChange: v => up({ mp: v }), label: 'Pazaryeri', width: 180, options: [{ value: '', label: 'Pazaryeri: tümü' }, { value: 'evet', label: 'Yalnızca pazaryeri' }, { value: 'hayir', label: 'Pazaryeri dışı' }] }),
-          h(S.SearchSelect, { value: st.size, onChange: v => up({ size: v }), label: 'Trafik büyüklüğü', options: SIZES, width: 190 }),
+          h('span', { title: 'Büyüklük filtresi, sitenin ' + META.monthLabels[META.latestMonth] + ' ayındaki aylık ziyaretine göre uygulanır; seçili dönemden bağımsızdır.' }, h(S.SearchSelect, { value: st.size, onChange: v => up({ size: v }), label: 'Trafik büyüklüğü', options: SIZES, width: 190 })),
           hasFilter ? h('button', { className: 'chip-btn', onClick: () => up({ grp: [], cat: [], model: [], mp: '', size: '' }) }, '× Temizle') : null,
           chips.length > 0 && h('div', { className: 'filter-chips' }, chips.map(c => h('button', { key: c.l, className: 'filter-chip', onClick: c.rm, title: 'Filtreyi kaldır' }, c.l, h('span', { className: 'x' }, ' ×'))))
         )
@@ -192,7 +205,7 @@
       h('div', { className: 'sw-footer' }, 'Kaynak: Similarweb | Veri: ' + META.monthLabels[META.latestMonth] + ' | Son güncelleme: ' + upd),
       h('div', { className: 'page-footer' },
         h('button', { className: 'scroll-top-btn', onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }), title: 'Sayfa başına dön' }, '↑')),
-      modal && h(T.DomainModal, { key: modal.d, x: modal, mode, per, onClose: () => setModal(null), onCompareTab: x => { setSel([OWN, x.d]); setModal(null); setTab('karsilastirma'); } })
+      modal && h(T.DomainModal, { key: modal.d, x: modal, mode, per, onClose: () => setModal(null), onCompareTab: x => go('karsilastirma', { sel: [OWN, x.d] }), onGo: (id, x) => go(id, { focus: x.d, vs: st.vs === x.d ? '' : st.vs }) })
     );
   }
   // Açılış: son ayın görünümü yüklendikten sonra çizilir (dosya gelmezse dashboard görünümsüz açılır)

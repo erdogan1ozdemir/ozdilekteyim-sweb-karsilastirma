@@ -197,21 +197,23 @@ window.SW = (function(){
 
   // Yatay yığılmış çubuk (kanal dağılımı vb.). hidden: gizlenen kanal anahtarları; gizleme varsa çubuklar kalan payların en yükseğine göre ölçeklenir.
   // scroll: liste kendi içinde kayar, Özdilekteyim satırı üstte sabit kalır.
-  function StackedBars({ rows, onOpen, hidden, scroll }) {
+  // pin: kayan listede üstte sabit kalacak siteler (varsayılan Özdilekteyim). marks: { alan adı: renk } ile satır başına renk noktası.
+  function StackedBars({ rows, onOpen, hidden, scroll, pin, marks }) {
     const hid = hidden || new Set();
     const vis = r => r.segs.filter(s => s.v > 0 && !hid.has(s.k));
     const scale = hid.size ? Math.max(...rows.map(r => vis(r).reduce((a, s) => a + s.v, 0)), 0.0001) : 0;
-    return h('div', { className: 'stk' + (scroll ? ' scroll' : '') },
-      rows.map(r => h('div', { key: r.x.d, className: 'stk-row' + (r.x.d === OWN ? ' own' : '') },
-        h('div', { className: 'stk-label' }, h(DomainName, { x: r.x, onOpen, link: false })),
-        h('div', { className: 'stk-bar' },
-          vis(r).map(s => { const w = s.v / (scale || r.total) * 100; return h('div', Object.assign({
-            key: s.k, className: 'stk-seg', style: { width: w + '%', background: s.color },
-          }, tipProps(r.x.d, [{ label: s.label, value: pct(s.v), color: s.color }])), w > 7 ? Math.round(s.v * 100) : ''); })
-        ),
-        h('div', { className: 'stk-val num' }, r.right)
-      ))
-    );
+    const mk = marks || {};
+    const row = r => h('div', { key: r.x.d, className: 'stk-row' + (r.x.d === OWN ? ' own' : '') + (mk[r.x.d] ? ' mark' : '') },
+      h('div', { className: 'stk-label' }, mk[r.x.d] && h('span', { className: 'sw-dot', style: { background: mk[r.x.d] } }), h(DomainName, { x: r.x, onOpen, link: false })),
+      h('div', { className: 'stk-bar' },
+        vis(r).map(s => { const w = s.v / (scale || r.total) * 100; return h('div', Object.assign({
+          key: s.k, className: 'stk-seg', style: { width: w + '%', background: s.color },
+        }, tipProps(r.x.d, [{ label: s.label, value: pct(s.v), color: s.color }])), w > 7 ? Math.round(s.v * 100) : ''); })
+      ),
+      h('div', { className: 'stk-val num' }, r.right));
+    if (!scroll) return h('div', { className: 'stk' }, rows.map(row));
+    const top = (pin || [OWN]).map(d => rows.find(r => r.x.d === d)).filter(Boolean);
+    return h('div', { className: 'stk scroll' }, h('div', { className: 'stk-pin' }, top.map(row)), rows.filter(r => !top.includes(r)).map(row));
   }
   // Gösterge. onToggle verilirse öğeler tıklanır: tıklanan seri grafikten çıkarılır / geri eklenir.
   function useOff() {

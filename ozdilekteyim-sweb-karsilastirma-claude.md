@@ -61,3 +61,23 @@
 - Deneme: masaüstü 1440 px, koyu tema ve 375 px mobilde (yatay taşma yok) tek tek denendi, konsol hatası yok. Sürüm eki `?v=9`.
 - Vercel: `vercel deploy --prod --yes` ile yayına alındı (kullanıcı isteği). Adres: https://ozdilekteyim-sweb-karsilastirma.vercel.app (noindex başlığı açık; scripts, README, günlük, `data/raw`, `data/history.json` yayına çıkmıyor). Proje GitHub reposuna bağlı: `main` dalına her push (aylık veri commit'i dahil) otomatik yayına çıkar, ayrıca deploy komutu gerekmez.
 - Açık kalan: repo secret `APIFY_TOKEN` ve Actions yazma izni kullanıcı tarafından eklenecek (aylık iş bunlar olmadan çalışmaz).
+
+**Talep (devam):** Genel inceleme (eksik, hata, dinamik bileşen, sekmeler arası geçiş, yeni içgörü) + Kitle, Etkileşim vb. sekmelerde "Karşılaştır" düğmesi: incelenen sitenin sağına ikinci sitenin metrikleri gelsin.
+- Bulunan ve düzeltilenler:
+  - Paylaşım bağlantısı Karşılaştırma sekmesindeki site seçimini ve "İncelenen site"yi taşımıyordu. `sel`, `focus`, `vs` artık durumda ve hash'te (`app.js` `DEF`).
+  - Hash'ten gelen durum doğrulanmadan uygulanıyordu; `norm()` eklendi (geçersiz dönem, sekme, site, ay elenir).
+  - Etkileşim sıra KPI'ları, site filtre dışında kaldığında "0 / N" gösteriyordu; sıra artık sayarak hesaplanıyor, veri yoksa "-".
+  - Kitle sekmesinin site seçicisi yalnızca kitle verisi olan siteleri listeliyordu, Keşif ile ortak `focus` listede bulunmayabiliyordu; tek `siteOpts()` (görünümü olan tüm siteler) + boş durum kartları.
+  - Keyword tablosunda aynı ifade iki kez geldiğinde React anahtarı çakışıyordu (ör. "özdilek"); anahtar satır sırasına bağlandı.
+  - Büyüklük filtresi her zaman son ayın ziyaretine bakıyor; hover açıklaması eklendi.
+- Yan yana karşılaştırma (Trafik Kaynakları, Etkileşim, AI Trafiği, Kitle, Keyword & Benzer Siteler): `tabs.js` `SiteBar` + `KpiSet` + `pairOf`. "İncelenen site" seçimi + "Karşılaştır" düğmesi; ikinci site seçilince KPI'lar iki panelde yan yana, altında "Fark" şeridi (oranlarda puan, ziyarette kat, sıralamada sıra farkı). "⇄" iki sitenin yerini değiştirir. Seçim beş sekme arasında korunur ve paylaşım bağlantısında taşınır. Varsayılan ikinci site: incelenen Özdilekteyim ise ziyareti en yakın hedef rakip, değilse Özdilekteyim.
+  - Kaynak: kanal dağılımında iki site üstte sabit ve renk noktalı; tabloda iki satır vurgulu. KPI kartına tıklanınca tablo o kanala göre sıralanır ve tabloya kayılır.
+  - Etkileşim: haritada eksenler seçilebilir (sayfa / ziyaret, süre, Bounce Rate, organik, direct, ücretli, AI payı), kesikli medyan çizgileri, iki site adıyla işaretli (filtre dışında kalsa da çizilir).
+  - AI: iki site için asistan dağılımı halkası; sıra listesine iki site eklenir.
+  - Kitle: cinsiyet, yaş ve ülke grafiklerinde iki site birlikte.
+  - Keşif: keyword, benzer site, rakip ve sosyal ağ kartları ikişer; iki listede de geçen benzer siteler "Ortak".
+- Yeni bileşenler: "Kitle yakınlığı en yüksek rakipler" kartı (snapshot `comp` verisi daha önce kullanılmıyordu); keyword tablosunda "Aynı ifadede görünen siteler" sütunu (tıklanınca o site incelenir); "Örnek eşleşmeler" tıklanabilir.
+- Sekmeler arası geçişler: site detay penceresinde "Bu siteyi sekmede incele" düğmeleri (5 sekme); Genel Bakış KPI kartları ilgili sekmeye gider, değişim grafiğindeki çubuk site detayını açar, "Karşılaştırma sekmesinde aç" hedef rakipleri taşır; Trafik tablosunda işaret kutuları + "Seçilenleri karşılaştır (n)" (en fazla 9 site + Özdilekteyim); Karşılaştırma tablosunda site adı detayı açar.
+- Yeni içgörüler: Genel Bakış (set içi sıra, önceki dönem sırası, bir üst / alt siteyle fark; hedef rakipler içinde değişim sırası), Trafik (artış gösteren site sayısı, adet olarak en yüksek artış / gerileme), Kaynak (set medyanına göre en çok ayrışan kanallar, iki site arası en belirgin kanal farkı), AI (AI ziyaretlerinin ilk 5 sitede toplanma payı), Kitle (set medyanına göre en belirgin yaş grubu farkı, iki site farkı), Keşif (siteyi rakip olarak gösteren takip sitesi sayısı, ortak benzer siteler).
+- Deneme: masaüstü 1440 px, koyu tema, 375 px mobil (8 sekmede yatay taşma yok), paylaşım bağlantısı yeniden açıldığında karşılaştırma korunuyor, konsol hatası yok. Sürüm eki `?v=10`.
+- Açık kalan: repo secret `APIFY_TOKEN` ve Actions yazma izni (değişmedi).
