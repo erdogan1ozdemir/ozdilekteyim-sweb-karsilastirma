@@ -1,9 +1,8 @@
 name: Aylık veri güncellemesi
 
+# Zamanlama burada tanımlı değildir: aylık rutin yerel zamanlanmış görevle çalışır (bkz. README).
+# Bu iş akışı yalnızca elle tetiklenen yedek yoldur ve APIFY_TOKEN repo secret'ı gerektirir.
 on:
-  schedule:
-    # Her ayın 12'si 06:00 UTC (Similarweb bir önceki ayın verisini genellikle ayın ilk 10 gününde yayımlar)
-    - cron: "0 6 12 * *"
   workflow_dispatch:
 
 permissions:

@@ -13,25 +13,27 @@
 | `data/seed/excel-history.json` | "Rakip Analizi.xlsx" dosyasından normalize edilen geçmiş (tek seferlik tohum) |
 | `data/dashboard.js` | Dashboard'un okuduğu derlenmiş veri (`window.DATA`); betikle üretilir, elle düzenlenmez |
 | `data/snap/YYYY-AA.js` | Ay başına kanal, etkileşim, AI, kitle ve keyword görünümü (`window.SNAPS`); dashboard'daki ay seçici seçilen ayın dosyasını yükler. Betikle üretilir |
-| `scripts/` | `fetch_apify.py` (çekim), `ingest.py` (depoya işleme), `build_data.py` (derleme), `update.py` (üçünü sırayla çalıştırır), `seed_excel.py` (tek seferlik) |
-| `.github/workflows/monthly.yml` | Aylık otomatik güncelleme (her ayın 12'si) + elle tetikleme |
+| `scripts/` | `rutin.py` (aylık rutinin durum kontrolü + doğrulamalı işleme), `fetch_apify.py` (token ile çekim), `ingest.py` (depoya işleme), `build_data.py` (derleme), `update.py` (çekim + işleme + derleme), `seed_excel.py` (tek seferlik) |
+| `.github/workflows/monthly.yml` | Elle tetiklenen yedek güncelleme yolu (zamanlama yerel görevde) |
 
 ## Aylık güncelleme
 
-1. GitHub Actions her ayın 12'sinde `scripts/update.py` betiğini çalıştırır.
-2. Betik `data/domains.csv` içindeki siteler için Similarweb verisini Apify üzerinden çeker (`memo23/similarweb-scraper`, site başına yaklaşık 0.005 USD).
-3. Son 3 ayın ziyaret ve sıralama değerleri `data/history.json` içinde güncellenir, yeni ayın görünümü `data/raw/` altına eklenir, `data/dashboard.js` ve `data/snap/` yeniden üretilir. Kanal, etkileşim, AI, kitle ve keyword metrikleri geçmişe dönük alınamadığı için bu sekmelerdeki ay listesi her güncellemede bir ay uzar.
-4. Değişiklik commit edilir; Vercel yeni commit ile otomatik yayına alır.
+Similarweb bir önceki ayın verisini en geç ayın 10'unda yayımlar (bazı aylarda daha erken). Rutin bu yüzden her ayın 4, 7, 10 ve 13'ünde çalışır ve yeni ay yayımlandığı ilk çalışmada veriyi işler; sonraki çalışmalar "depo güncel" diyerek çıkar.
 
-Similarweb yalnızca son 3 ayı döndürdüğü için işin her ay çalışması gerekir; 3 aydan uzun bir kesintide aradaki aylar depoda eksik kalır.
+1. Zamanlanmış görev (`ozdilekteyim-sweb-aylik-guncelleme`, masaüstü uygulamasının Scheduled bölümü) `scripts/rutin.py durum` ile beklenen ayın depoda olup olmadığına bakar.
+2. Depoda yoksa 3 sitelik küçük bir örnek çekimle Similarweb'in yeni ayı yayımlayıp yayımlamadığını kontrol eder; yayımlanmadıysa hiçbir şeyi değiştirmeden çıkar.
+3. Yayımlandıysa `data/domains.csv` içindeki tüm siteler için veriyi çeker (`memo23/similarweb-scraper`, site başına yaklaşık 0.005 USD) ve `scripts/rutin.py isle` ile işler: son 3 ayın ziyaret ve sıralama değerleri `data/history.json` içinde güncellenir, yeni ayın görünümü `data/raw/` altına eklenir, `data/dashboard.js` ve `data/snap/` yeniden üretilir. Betik sonucu doğrular; doğrulama geçmezse depoyu eski haline döndürür.
+4. Değişiklik commit edilip `main` dalına gönderilir; Vercel yeni commit ile otomatik yayına alır.
 
-### Kurulum (bir kez)
+Kanal, etkileşim, AI, kitle ve keyword metrikleri geçmişe dönük alınamadığı için bu sekmelerdeki ay listesi her güncellemede bir ay uzar. Similarweb yalnızca son 3 ayı döndürdüğü için işin her ay çalışması gerekir; 3 aydan uzun bir kesintide aradaki aylar depoda eksik kalır.
 
-- Repo ayarlarında **Settings > Secrets and variables > Actions** altına `APIFY_TOKEN` adında bir secret eklenir.
-- **Settings > Actions > General > Workflow permissions**: "Read and write permissions" seçili olmalıdır.
-- Elle çalıştırma: **Actions > Aylık veri güncellemesi > Run workflow**.
+Zamanlanmış görev, uygulama açık ve bilgisayar uyanıkken çalışır; kaçan çalışma uygulama açıldığında telafi edilir. Elle çalıştırmak için görev sayfasındaki "Run now" kullanılır.
 
-### Yerelde çalıştırma
+### Yedek yol: GitHub Actions (elle)
+
+`.github/workflows/monthly.yml` zamanlanmış değildir, yalnızca elle tetiklenir (**Actions > Aylık veri güncellemesi > Run workflow**). Çalışması için repo ayarlarında `APIFY_TOKEN` secret'ı ve **Settings > Actions > General > Workflow permissions** altında "Read and write permissions" gerekir.
+
+### Yerelde betikle çalıştırma
 
 ```bash
 APIFY_TOKEN=... python3 scripts/update.py

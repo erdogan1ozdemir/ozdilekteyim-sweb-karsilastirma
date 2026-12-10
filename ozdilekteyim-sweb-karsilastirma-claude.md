@@ -4,7 +4,7 @@
 **Ne için açıldı:** Özdilekteyim ekibi "Rakip Analizi.xlsx" dosyasında elle takip ettiği Similarweb metriklerini (ziyaret + sıralama, ~180 site) aylık güncellenen bir dashboard'da görmek istedi.
 **Hedef:** Aylık otomatik veri çekimi (Apify) + geçmiş deposu + çok sekmeli, filtreli dashboard; Vercel'de yayın.
 **Repo:** https://github.com/erdogan1ozdemir/ozdilekteyim-sweb-karsilastirma
-**Durum:** Dashboard ve veri hattı hazır, repoya gönderildi. Bekleyen: Vercel deploy (kullanıcı onayıyla), repo secret `APIFY_TOKEN` (kullanıcı ekleyecek).
+**Durum:** Dashboard yayında (Vercel, `main`e push ile otomatik). Aylık veri güncellemesi zamanlanmış görevle çalışıyor (`ozdilekteyim-sweb-aylik-guncelleme`, ayın 4, 7, 10, 13'ü).
 
 ## 2026-12-09
 
@@ -90,3 +90,11 @@
 - `index.html`: sürüm `?v=11`.
 - Test: sistem koyu + eski kayıt `dark` iken sayfa açık temada açıldı; düğmeyle koyuya geçince seçim yenilemede korundu; konsol temiz.
 - Push edildi, Vercel otomatik yayına aldı.
+
+**Talep (devam):** Aylık güncelleme rutin bir işe dönüştürülsün; Scheduled bölümünde ayın 1-2'sinde ya da Similarweb verisi ne zaman güncelleniyorsa o zaman tetiklensin.
+
+- Takvim: Similarweb Methodology FAQ'ya göre aylık veri en geç bir sonraki ayın 10'unda yayımlanıyor, bazı aylarda daha erken. Ayın 1-2'sinde yeni ay henüz yok; bu yüzden görev ayın 4, 7, 10 ve 13'ünde 10:00'da çalışıyor ve yeni ay yayımlandığı ilk çalışmada işliyor.
+- Zamanlanmış görev: `ozdilekteyim-sweb-aylik-guncelleme` (masaüstü uygulaması, Scheduled; dosya `~/.claude/scheduled-tasks/ozdilekteyim-sweb-aylik-guncelleme/SKILL.md`). Akış: durum kontrolü -> depoda yoksa 3 sitelik örnek çekimle yeni ay yayımlanmış mı -> tam çekim (Apify bağlayıcısı, yaklaşık 1 USD) -> `rutin.py isle` -> günlük + commit + push -> canlı kontrol. Depo güncelse ya da yeni ay yayımlanmadıysa hiçbir şeyi değiştirmeden çıkıyor.
+- Yeni betik `scripts/rutin.py`: `durum` (beklenen ay, depoda var mı, domain listesi) ve `isle` (ay kontrolü, en az %80 sonuç şartı, ingest + build, doğrulama; hata durumunda `git checkout -- data` ile geri alma; çıkış 0 / 2 / 3). Deponun kopyasında dört senaryo denendi: aynı ay, henüz yayımlanmamış ay (çıkış 2), az sonuç (çıkış 3), kaydırılmış veriyle yeni ay (çıkış 0).
+- `.github/workflows/monthly.yml`: `schedule` kaldırıldı, yalnızca elle tetiklenen yedek yol olarak kaldı (token olmadan her ay hata vermesin, token eklenirse çift çekim olmasın). README yeni rutine göre güncellendi.
+- Not: görev Bypass permissions modunda kaydedildi (oturum o moddaydı). Uygulama açık ve bilgisayar uyanıkken çalışır; kaçan çalışma uygulama açılınca telafi edilir. `APIFY_TOKEN` secret'ı artık yalnızca Actions yedek yolu kullanılacaksa gerekli.
