@@ -81,3 +81,12 @@
 - Yeni içgörüler: Genel Bakış (set içi sıra, önceki dönem sırası, bir üst / alt siteyle fark; hedef rakipler içinde değişim sırası), Trafik (artış gösteren site sayısı, adet olarak en yüksek artış / gerileme), Kaynak (set medyanına göre en çok ayrışan kanallar, iki site arası en belirgin kanal farkı), AI (AI ziyaretlerinin ilk 5 sitede toplanma payı), Kitle (set medyanına göre en belirgin yaş grubu farkı, iki site farkı), Keşif (siteyi rakip olarak gösteren takip sitesi sayısı, ortak benzer siteler).
 - Deneme: masaüstü 1440 px, koyu tema, 375 px mobil (8 sekmede yatay taşma yok), paylaşım bağlantısı yeniden açıldığında karşılaştırma korunuyor, konsol hatası yok. Sürüm eki `?v=10`.
 - Açık kalan: repo secret `APIFY_TOKEN` ve Actions yazma izni (değişmedi).
+
+## 2026-12-10
+
+**Talep:** Dashboard varsayılan olarak açık temada açılsın.
+
+- `app.js`: tema başlangıcı artık sistem tercihine (`prefers-color-scheme`) bakmıyor; varsayılan açık tema. Yalnızca kullanıcının tema düğmesiyle yaptığı seçim saklanıyor (yeni anahtar `themePick`). Eski `theme` anahtarı otomatik yazıldığı için dikkate alınmıyor; daha önce koyu açılan tarayıcılar da açık temayla açılır.
+- `index.html`: sürüm `?v=11`.
+- Test: sistem koyu + eski kayıt `dark` iken sayfa açık temada açıldı; düğmeyle koyuya geçince seçim yenilemede korundu; konsol temiz.
+- Push edildi, Vercel otomatik yayına aldı.

@@ -71,7 +71,9 @@
   function App() {
     const [st, setSt] = React.useState(() => norm(Object.assign({ tab: LS.get('tab', 'ozet') }, readHash())));
     const up = patch => setSt(p => Object.assign({}, p, patch));
-    const [theme, setTheme] = React.useState(() => LS.get('theme', '') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    // Varsayılan açık tema; yalnızca kullanıcının düğmeyle yaptığı seçim saklanır ('themePick').
+    const [theme, setThemeRaw] = React.useState(() => (LS.get('themePick', '') === 'dark' ? 'dark' : 'light'));
+    const setTheme = (t) => { LS.set('themePick', t); setThemeRaw(t); };
     const [modal, setModal] = React.useState(null);
     const sel = st.sel, focus = st.focus, vs = st.vs;
     const setSel = v => up({ sel: v.slice(0, 10) });
@@ -103,7 +105,7 @@
       [topRef.current, tabsRef.current].forEach(el => el && ro.observe(el));
       return () => ro.disconnect();
     }, []);
-    React.useEffect(() => { document.documentElement.dataset.theme = theme; LS.set('theme', theme); }, [theme]);
+    React.useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
     React.useEffect(() => { writeHash(st); LS.set('tab', st.tab); }, [st]);
     React.useEffect(() => { S.tipHide(); }, [st.tab]);   // sekme değişince açık kalan balonu kapat
     React.useEffect(() => {
